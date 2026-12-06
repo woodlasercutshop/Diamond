@@ -515,8 +515,14 @@ const b64u=u=>b64(u).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),ub6
 const ECP={name:'ECDSA',namedCurve:'P-256'};
 let MKEY=null,PUBK=null,PINBAD=0,mkReady=Promise.resolve();
 const pinReady=(async()=>{if(!PINNED)return;try{if(!window.crypto||!crypto.subtle)throw 0;PUBK=await crypto.subtle.importKey('raw',ub64u(PINNED),ECP,false,['verify'])}catch(e){PINBAD=1}})();
-const useKey=async pri=>{MKEY=await crypto.subtle.importKey('pkcs8',pri,ECP,false,['sign']);try{sessionStorage.setItem('dm_sk',b64(new Uint8Array(pri)))}catch(e){}};
-try{const k=sessionStorage.getItem('dm_sk');if(k)mkReady=crypto.subtle.importKey('pkcs8',ub64(k),ECP,false,['sign']).then(x=>{MKEY=x}).catch(()=>{try{sessionStorage.removeItem('dm_sk')}catch(e){}})}catch(e){}
+const useKey=async pri=>{MKEY=await crypto.subtle.importKey('pkcs8',pri,ECP,false,['sign']);let ok=0;
+ if(typeof indexedDB!='undefined'){try{const e=Date.now()+MS_TTL;await idbSet('msess',{key:MKEY,exp:e});sv('dm_ms',e);ok=1}catch(x){}}
+ if(!ok){try{sessionStorage.setItem('dm_sk',b64(new Uint8Array(pri)))}catch(x){}}};
+const dropSess=()=>{MKEY=null;try{sessionStorage.removeItem('dm_sk')}catch(e){}try{localStorage.removeItem('dm_ms')}catch(e){}try{if(typeof indexedDB!='undefined')idbSet('msess',null).catch(()=>{})}catch(e){}};
+const MS_TTL=60*864e5;
+try{const k=sessionStorage.getItem('dm_sk');
+ if(k)mkReady=crypto.subtle.importKey('pkcs8',ub64(k),ECP,false,['sign']).then(x=>{MKEY=x}).catch(()=>{try{sessionStorage.removeItem('dm_sk')}catch(e){}});
+ else if(ld('dm_ms',0)>Date.now())mkReady=Promise.resolve().then(()=>idbGet('msess')).then(o=>{if(o&&o.key&&o.exp>Date.now()&&mAuth){MKEY=o.key;const e=Date.now()+MS_TTL;sv('dm_ms',e);return idbSet('msess',{key:o.key,exp:e})}}).catch(()=>{})}catch(e){}
 const KDF=async(pw,salt,it)=>{const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:it,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])};
 async function mkSetup(pw){const kp=await crypto.subtle.generateKey(ECP,true,['sign','verify']),pri=await crypto.subtle.exportKey('pkcs8',kp.privateKey),pub=new Uint8Array(await crypto.subtle.exportKey('raw',kp.publicKey));return {pri,rec:await mkWrap(pw,pri,b64u(pub))}}
 async function mkWrap(pw,pri,pub){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),it=250000,key=await KDF(pw,salt,it);return {salt:b64(salt),iv:b64(iv),it,w:b64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,pri))),pub}}
@@ -564,7 +570,7 @@ async function sync(){if(!CLOUD.url){stat('💾');return}if(busy){sync.p=1;retur
     rows.push({id:k,coll:n,data:it,u:it.u});done.push(k)}
    saveDB();if(rows.length){const r=await fetch(B0+'?on_conflict=id',{method:'POST',headers:{...H,Prefer:'resolution=merge-duplicates'},body:JSON.stringify(rows)});if(!r.ok)await fail(r,'write')}Q=Q.filter(k=>!done.includes(k));sv('dm_q',Q)}
   let r=await fetch(B0+'?select=id,u&limit=10000',{headers:H});if(!r.ok)await fail(r,'read');
-  const list=await r.json();if(Array.isArray(list)&&!list.some(w=>w&&w.id==='C/mkey')&&getI('C','mkey')&&!Q.includes('C/mkey')){DB.C=DB.C.filter(x=>x.id!='mkey');saveDB();if(mAuth){mAuth=0;MKEY=null;try{sessionStorage.removeItem('dm_sk')}catch(e){}if(role=='m')role='c'}nav();R()}
+  const list=await r.json();if(Array.isArray(list)&&!list.some(w=>w&&w.id==='C/mkey')&&getI('C','mkey')&&!Q.includes('C/mkey')){DB.C=DB.C.filter(x=>x.id!='mkey');saveDB();if(mAuth){mAuth=0;dropSess();if(role=='m')role='c'}nav();R()}
   const need=list.filter(w=>{if(!w||typeof w.id!='string')return false;const[n,id]=w.id.split('/');if(!COLS.includes(n)||!ID_RE.test(String(id)))return false;const it=(DB[n]||[]).find(x=>x.id==id);return !it||it.u<w.u});let ch=0;
   for(let i=0;i<need.length;i+=20){r=await fetch(B0+'?select=*&id=in.('+encodeURIComponent(need.slice(i,i+20).map(w=>'"'+w.id+'"').join(','))+')',{headers:H});if(!r.ok)await fail(r,'read');
    for(const w of await r.json()){const n=w.coll,d=w.data;if(!okRow(n,d,w))continue;if(isProt(n,d)&&!(await verRow(n,d)))continue;DB[n]=DB[n]||[];const j=DB[n].findIndex(x=>x.id==d.id);
@@ -638,7 +644,7 @@ function slots(k,dur){const s=SC(),d=dt(k),w=s.W[wd(d)];if(s.X[k]==='off'||!w||(
 const dur=m=>{const u={ru:['ч','мин'],kk:['сағ','мин'],en:['h','min']}[LANG];return m>=60?m/60+' '+u[0]:m+' '+u[1]};
 /* ===== ИНТЕРФЕЙС ===== */
 let role=ld('dm_role','c'),tab=ld('dm_tab','home'),after=null,pre=null,CART=ld('dm_cart',{}),RV={s:5,img:''},L=[],CH=[],stp='svc',D={},LG={};
-try{localStorage.removeItem('dm_ma')}catch(e){}try{mAuth=sessionStorage.getItem('dm_sk')?1:0}catch(e){mAuth=0}
+try{localStorage.removeItem('dm_ma')}catch(e){}try{mAuth=(sessionStorage.getItem('dm_sk')||ld('dm_ms',0)>Date.now())?1:0}catch(e){mAuth=0}
 if(role=='m'&&!mAuth)role='c';
 if(role=='m'?!/^(ord|sch|cli|inb|set)$/.test(tab):!/^(home|svc|mp|gal|shop|rev|about|contact|me)$/.test(tab)||(tab=='me'&&!curU()))tab=role=='m'?'ord':'home';
 const msave=()=>{};
@@ -1021,10 +1027,10 @@ async function sadm(){const o=$('#ado').value,w=$('#adp').value,rec=getI('C','mk
  let pri;try{pri=await mkOpen(o,rec)}catch(e){pfFail();return toast('Текущий пароль неверный')}pfOk();put('C',{id:'mkey',...await mkWrap(w,pri,rec.pub)});$('#ado').value=$('#adp').value='';toast('Пароль изменён')}
 async function copyKey(){const r=getI('C','mkey');if(r&&await kcopy(r.pub))toast('Ключ скопирован')}
 function secHtml(){const rec=getI('C','mkey'),pin=!!PUBK&&!PINBAD,match=pin&&rec&&rec.pub===PINNED;return `<div class="card"><b>Статус защиты</b><p>${PINBAD?'⛔ Ключ в config.js неверный.':pin?'✅ Защита подписью включена. Ключ закреплён в config.js.':'⚠️ Защита подписью выключена. Закрепите ключ в config.js.'}</p>${rec?`<label>Ключ мастера (masterKey)</label><textarea class="f" rows="3" readonly onclick="this.select()">${esc(rec.pub)}</textarea><button class="btn s" onclick="copyKey()">Скопировать ключ</button><p class="mu">Вставьте ключ в config.js в поле masterKey. После этого приложения клиентов принимают только данные, подписанные вами.</p>`:'<p class="mu">Ключ появится после создания пароля мастера.</p>'}${pin&&rec&&!match?'<p style="color:#c33">Ключ в облаке не совпадает с config.js. Возможна подмена.</p>':''}</div><h3>Сменить пароль</h3><div class="card"><label>Текущий пароль</label><input class="f" id="ado" type="password" autocomplete="current-password"><label>Новый пароль (минимум 10 символов, буквы и цифры)</label><input class="f" id="adp" type="password" autocomplete="new-password"><button class="btn" onclick="sadm()">Сохранить</button></div>`}
-const mlo=()=>{mAuth=0;MKEY=null;try{sessionStorage.removeItem('dm_sk')}catch(e){}sv('dm_role','c');sv('dm_tab','home');setRole('c')};
+const mlo=()=>{mAuth=0;dropSess();sv('dm_role','c');sv('dm_tab','home');setRole('c')};
 setInterval(()=>{if(tab=='set'&&mAuth)genR()},1000);
 applyLang();if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-dbReady.then(()=>pinReady).then(purge);mkReady.then(()=>{if(mAuth&&!MKEY){mAuth=0;if(role=='m'){role='c';nav();R()}}});
+dbReady.then(()=>pinReady).then(purge);mkReady.then(()=>{if(mAuth&&!MKEY){mAuth=0;dropSess();if(role=='m'){role='c';nav();R()}}});
 nav();R();sync();rt();setInterval(sync,10000);addEventListener('online',()=>{sync();rt()});
 
 </script></body></html>
