@@ -513,8 +513,8 @@ new MutationObserver(ms=>{if(LANG==='ru')return;for(const m of ms){if(m.type==='
 const LN={kk:'Қазақша',ru:'Русский',en:'English'};
 const lgChips=()=>`<div class="lgs">${Object.keys(LN).map(k=>`<button class="${LANG==k?'on':''}" onclick="setLang('${k}')">${LN[k]}</button>`).join('')}</div>`;
 function applyLang(){document.documentElement.lang=LANG;const b=$('#lgb');if(b)b.innerHTML=ico('globe',16)+'<span>'+({kk:'KZ',ru:'RU',en:'EN'})[LANG]+'</span>';const t=$('#tx');if(t){if(!t.dataset.ph)t.dataset.ph=t.getAttribute('placeholder');t.setAttribute('placeholder',tr(t.dataset.ph))}}
-function lgm(){const p=$('#lgp');if(p.style.display==='block'){p.style.display='none';return}p.innerHTML=lgChips();p.style.display='block'}
-function setLang(l){LANG=l;sv('dm_lang',l);$('#lgp').style.display='none';L=[];CH=[];lbc();dr(0);applyLang();nav();R();if(tab=='bot')botStart()}
+function lgm(){const p=$('#lgp');if(p.style.display==='block'){p.style.display='none';hClose('lgp');return}p.innerHTML=lgChips();p.style.display='block';hPush('lgp')}
+function setLang(l){LANG=l;sv('dm_lang',l);$('#lgp').style.display='none';hClose('lgp');L=[];CH=[];lbc();dr(0);applyLang();nav();R();if(tab=='bot')botStart()}
 /* ===== ОБЛАКО: впишите данные Supabase (бесплатный тариф), см. SETUP.md ===== */
 const CLOUD=Object.assign({url:'',key:''},window.CLOUD_CFG||{});
 CLOUD.url=String(CLOUD.url||'').trim().replace(/\/rest\/v1.*$/i,'').replace(/\/+$/,'');CLOUD.key=String(CLOUD.key||'').trim();
@@ -681,14 +681,42 @@ const nc=()=>col('B').filter(b=>b.nw).length+col('O').filter(o=>o.nw).length,ni=
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',5000)}
 const DR=[['home','home','Главная'],['svc','scissors','Услуги'],['mp','user','О мастере'],['shop','bag','Магазин'],['gal','image','Галерея работ'],['rev','star','Отзывы'],['me','gift','Бонусы и профиль'],['about','info','О приложении'],['contact','phone','Связаться с мастером']];
 const TB={c:[['home','home','Главная'],['bot','cal','Запись'],['shop','bag','Магазин'],['me','user','Профиль']],m:[['ord','list','Заказы'],['sch','cal2','График'],['cli','users','Клиенты'],['inb','mail','Входящие'],['set','sl','Настройки']]};
-function dr(o){$('#dr').classList.toggle('on',!!o);$('#ov').style.display=o?'block':'none';
+function dr(o){$('#dr').classList.toggle('on',!!o);$('#ov').style.display=o?'block':'none';if(o)hPush('dr');else hClose('dr');
  if(o)$('#dr').innerHTML='<h3>Меню</h3>'+lgChips()+(nyOn()?`<button onclick="snowT()">${ico('star',20)}<span>${ld('dm_snow',1)?'Снег: вкл':'Снег: выкл'}</span></button>`:'')+(role=='m'&&mAuth?'<h3>Кабинет</h3>'+TB.m.map(([k,i,l])=>`<button onclick="dr(0);go('${k}')">${ico(i,20)}<span>${l}</span></button>`).join('')+'<h3>Страницы</h3>':'')+DR.filter(d=>role!='m'||d[0]!='me').map(([k,i,l])=>`<button onclick="dr(0);${role=='m'?'':"setRole('c');"}go('${k}')">${ico(i,20)}<span>${l}</span>${k=='contact'&&cu()?`<b class="ub">${cu()}</b>`:''}</button>`).join('')+(curU()?`<button onclick="out()">${ico('logout',20)}<span>Выйти</span></button>`:'')+(isApp()?'':`<button onclick="dr(0);inst()">${ico('full',20)}<span>Установить приложение</span></button>`)+(role=='m'&&mAuth?`<button onclick="dr(0);mlo()">${ico('logout',20)}<span>Выйти из кабинета</span></button>`:'')}
 function nav(){document.body.className=(role=='m'?'mst':'')+(role=='c'&&cu()?' unr':'');$('#seg').innerHTML=`<button class="${role=='c'?'on':''}" onclick="setRole('c')">Клиент</button><button class="${role=='m'?'on':''}" onclick="setRole('m')">Мастер${nc()+ni()?' 🔔':''}</button>`;
  $('#nav').innerHTML=(role=='m'&&!mAuth?[]:TB[role]).map(([k,i,l])=>{const n=k=='ord'?nc():k=='inb'?ni():0;return `<button class="${tab==k?'on':''}" onclick="go('${k}')"><span>${ico(i,22)}</span>${l}${n?`<b class="bd">${n}</b>`:''}</button>`}).join('');
  $('#inp').style.display=tab=='bot'?'flex':'none'}
 function go(k){CT='';if(role=='m'&&k=='bot'){toast('Запись доступна в режиме «Клиент»');return}if(document.fullscreenElement){try{document.exitFullscreen()}catch(x){}}if(k=='set'&&tab=='set')sub='';if(role=='c'&&(k=='bot')&&!curU()){after=k;k='login';LG={}}
- if(k=='bot'&&(!L.length||pre)){botStart(pre);pre=null}tab=k;if(k!='login'&&k!='mlogin'&&k!='bot')sv('dm_tab',k);nav();R();$('#main').scrollTop=0}
-function setRole(r){role=r;if(r=='m'){tab=mAuth?'ord':'mlogin'}else if(tab.match(/^(ord|sch|cli|inb|set|mlogin)$/))tab='home';sv('dm_role',role);if(tab!='mlogin')sv('dm_tab',tab);nav();R()}
+ if(k=='bot'&&(!L.length||pre)){botStart(pre);pre=null}tab=k;if(k!='login'&&k!='mlogin'&&k!='bot')sv('dm_tab',k);nav();R();$('#main').scrollTop=0;hPush()}
+function setRole(r){role=r;if(r=='m'){tab=mAuth?'ord':'mlogin'}else if(tab.match(/^(ord|sch|cli|inb|set|mlogin)$/))tab='home';sv('dm_role',role);if(tab!='mlogin')sv('dm_tab',tab);nav();R();hPush()}
+/* ===== Навигация: жест «назад» и кнопка «назад» возвращают на предыдущий экран ===== */
+const HS={d:0,skip:0,t:0,ap:0};
+const hSnap=ov=>({dm:1,tab,sub:sub||'',ct:CT||'',ov:ov||''});
+const hSame=(a,b)=>!!(a&&b&&a.dm&&a.tab==b.tab&&(a.sub||'')==(b.sub||'')&&(a.ct||'')==(b.ct||'')&&(a.ov||'')==(b.ov||''));
+function hInit(){try{history.replaceState(hSnap(),'')}catch(e){}}
+function hSync(){try{history.replaceState(hSnap(history.state&&history.state.ov||''),'')}catch(e){}}
+function hPush(ov){if(HS.ap)return;try{const st=hSnap(ov),cur=history.state;
+ if(HS.t){clearTimeout(HS.t);HS.t=0;history.replaceState(st,'');return}
+ if(hSame(cur,st))return;
+ if(cur&&cur.dm&&!ov&&(cur.ov||cur.tab=='login'||cur.tab=='mlogin')){history.replaceState(st,'');return}
+ history.pushState(st,'');HS.d++}catch(e){}}
+function hClose(n){if(HS.ap)return;try{const st=history.state;if(!st||!st.dm||st.ov!=n)return;
+ if(n=='dr'){clearTimeout(HS.t);HS.t=setTimeout(()=>{HS.t=0;const s2=history.state;if(s2&&s2.dm&&s2.ov=='dr'){HS.skip++;history.back()}},40)}
+ else{HS.skip++;history.back()}}catch(e){}}
+function hBack(fn,need){const st=history.state;if(st&&st.dm&&HS.d>0&&(need?st[need]:1))history.back();else fn()}
+const mclose=id=>{const e=$('#'+id);if(e)e.remove();hClose(id)};
+function hApply(st){HS.ap=1;try{
+ if(st.ov!='lb')$('#lb').style.display='none';
+ if(st.ov!='dr'){$('#dr').classList.remove('on');$('#ov').style.display='none'}
+ if(st.ov!='km'){const e=$('#km');if(e)e.remove()}
+ if(st.ov!='im'){const e=$('#im');if(e)e.remove()}
+ if(st.ov!='lgp')$('#lgp').style.display='none';
+ let k=st.tab;const priv=/^(ord|sch|cli|inb|set)$/.test(k);
+ if(priv&&!(role=='m'&&mAuth))k='home';else if(k=='bot'&&role=='m')k='ord';else if(k=='mlogin'&&mAuth)k='ord';
+ const sb=k==st.tab?(st.sub||''):'',ct=k==st.tab?(st.ct||''):'';
+ if(k!=tab||sb!=(sub||'')||ct!=(CT||'')){tab=k;sub=sb;CT=ct;if(k!='login'&&k!='mlogin'&&k!='bot')sv('dm_tab',k);nav();R();const m=$('#main');if(m)m.scrollTop=0}
+ }finally{HS.ap=0}}
+addEventListener('popstate',e=>{HS.d=Math.max(0,HS.d-1);if(HS.skip>0){HS.skip--;return}const st=e.state;if(st&&st.dm)hApply(st)});
 function R(){bS();nyApply();$('#main').dataset.t=tab;if(tab!='set'){sub='';$('#fs').style.display='none'}({home:rHome,svc:rSvc,mp:rMP,gal:rGal,shop:rShop,rev:rRev,me:rMe,about:rAbout,contact:rCon,bot:rBot,login:rLogin,mlogin:rML,ord:rOrd,sch:rSch,cli:rCli,inb:rInb,set:rSet})[tab]();if(tab=='set')genR()}
 const stars=n=>'★'.repeat(n)+'☆'.repeat(5-n),pubs=()=>col('R').filter(r=>r.pub);
 const svcCard=s=>`<div class="sc"><button class="card svc" onclick="pre='${s.id}';go('bot')"><i class="si">${ico(SI[s.id]||s.ic||'scissors',26)}</i><span><b>${esc(s.n)}</b><small>${esc(s.d||'')}${s.d?' · ':''}${dur(s.m)}</small></span><span class="pr">${s.p}</span></button>${s.im&&s.im.length?`<div class="sph">${s.im.map((u,i)=>`<img src="${u}" alt="" onclick="lbsv('${s.id}',${i})">`).join('')}</div>`:''}</div>`;
@@ -706,12 +734,12 @@ const isApp=()=>{try{return matchMedia('(display-mode: standalone)').matches||ma
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();DIP=e});
 addEventListener('appinstalled',()=>{DIP=null;toast('Приложение установлено');if(tab=='about')rAbout()});
 function inst(){if(DIP){DIP.prompt();DIP.userChoice.then(()=>{DIP=null;if(tab=='about')rAbout()}).catch(()=>{});return}instHelp()}
-function instHelp(){const ua=navigator.userAgent,ios=/iPad|iPhone|iPod/.test(ua)||(navigator.platform=='MacIntel'&&navigator.maxTouchPoints>1),and=/Android/.test(ua),mac=/Macintosh/.test(ua)&&!ios,saf=/Safari/.test(ua)&&!/Chrome|Chromium|CriOS|FxiOS|Edg/.test(ua);
+function instHelp(){hPush('im');const ua=navigator.userAgent,ios=/iPad|iPhone|iPod/.test(ua)||(navigator.platform=='MacIntel'&&navigator.maxTouchPoints>1),and=/Android/.test(ua),mac=/Macintosh/.test(ua)&&!ios,saf=/Safari/.test(ua)&&!/Chrome|Chromium|CriOS|FxiOS|Edg/.test(ua);
  const L=[['iPhone / iPad (Safari)','Нажмите «Поделиться» и выберите «На экран Домой».',ios],['Android (Chrome)','Откройте меню ⋮ и выберите «Установить приложение».',and],['Windows / Linux / Mac (Chrome, Edge)','Нажмите значок установки в адресной строке или меню ⋮ → «Установить DIAMOND».',!ios&&!and&&!(mac&&saf)],['Mac (Safari)','Меню «Файл» → «Добавить в Dock».',mac&&saf]];
  const mine=L.filter(x=>x[2]),oth=L.filter(x=>!x[2]);
- let e=$('#im');if(!e){e=document.createElement('div');e.id='im';e.style.cssText='position:fixed;inset:0;z-index:70;background:#000b;display:flex;align-items:center;justify-content:center;padding:14px';e.onclick=ev=>{if(ev.target==e)e.remove()};document.body.appendChild(e)}
+ let e=$('#im');if(!e){e=document.createElement('div');e.id='im';e.style.cssText='position:fixed;inset:0;z-index:70;background:#000b;display:flex;align-items:center;justify-content:center;padding:14px';e.onclick=ev=>{if(ev.target==e)mclose('im')};document.body.appendChild(e)}
  const li=a=>a.map(x=>`<div class="card"><b>${x[0]}</b><br>${x[1]}</div>`).join('');
- e.innerHTML=`<div class="card" style="max-width:460px;width:100%;margin:0;max-height:92dvh;overflow:auto"><h3 style="margin-top:0">Как установить приложение</h3>${mine.length?'<p class="mu" style="margin:0 0 6px">Для вашего устройства</p>'+li(mine):''}${oth.length?'<p class="mu" style="margin:10px 0 6px">Другие устройства</p>'+li(oth):''}<button class="btn" style="width:100%" onclick="$('#im').remove()">Закрыть</button></div>`}
+ e.innerHTML=`<div class="card" style="max-width:460px;width:100%;margin:0;max-height:92dvh;overflow:auto"><h3 style="margin-top:0">Как установить приложение</h3>${mine.length?'<p class="mu" style="margin:0 0 6px">Для вашего устройства</p>'+li(mine):''}${oth.length?'<p class="mu" style="margin:10px 0 6px">Другие устройства</p>'+li(oth):''}<button class="btn" style="width:100%" onclick="mclose('im')">Закрыть</button></div>`}
 function payKaspi(){const n=dg(CF().kp||CF().wa||''),num=n.length==11?n.slice(1):n;try{navigator.clipboard.writeText(num)}catch(e){}toast('Номер скопирован. В Kaspi откройте «Переводы» и вставьте номер.');const f=setTimeout(()=>{if(!document.hidden)window.open('https://kaspi.kz/','_blank')},1600);document.addEventListener('visibilitychange',()=>clearTimeout(f),{once:true});location.href='kaspi://'}
 const lkLabel=u=>/2gis|maps\.|goo\.gl\/maps|yandex\.[a-z]+\/maps|google\.[a-z.]+\/maps/i.test(u)?'📍 Открыть на карте':/wa\.me|whatsapp/i.test(u)?'💬 Написать в WhatsApp':'🔗 Открыть ссылку';
 const lk=t=>esc(t).replace(/(https?:\/\/[^\s<]+)/g,m=>`<a class="btn s" style="display:inline-block;text-decoration:none;margin:2px 0" target="_blank" rel="noopener noreferrer nofollow" href="${m}">${lkLabel(m)}</a>`);
@@ -765,14 +793,14 @@ const cs=(b,d)=>{const c=b.parentElement.querySelector('.car');c.scrollBy({left:
 const lbs=d=>{const c=$('#lbcar');c.scrollBy({left:d*c.clientWidth,behavior:'smooth'})};
 const dsc=e=>{const i=Math.round(e.scrollLeft/e.clientWidth);[...e.nextElementSibling.children].forEach((d,j)=>d.className=j==i?'on':'')};
 let LBC=[];
-function lbo(list,i,caps){LBC=caps||[];$('#lb').innerHTML=`<div class="car lbx" id="lbcar" data-n="${list.length}" onscroll="lbn(this)">${list.map(u=>`<div class="sl" onclick="lbc()"><img src="${u}" alt=""></div>`).join('')}</div><div class="lbt" id="lbt">${i+1} / ${list.length}</div><div class="lbd" id="lbd"></div><div class="lbh">Нажмите на фото, чтобы закрыть</div>${list.length>1?`<button class="ar l" onclick="lbs(-1)">‹</button><button class="ar r" onclick="lbs(1)">›</button>`:''}`;$('#lb').style.display='block';const c=$('#lbcar');c.scrollLeft=i*c.clientWidth;lbd(i)}
+function lbo(list,i,caps){LBC=caps||[];$('#lb').innerHTML=`<div class="car lbx" id="lbcar" data-n="${list.length}" onscroll="lbn(this)">${list.map(u=>`<div class="sl" onclick="lbc()"><img src="${u}" alt=""></div>`).join('')}</div><div class="lbt" id="lbt">${i+1} / ${list.length}</div><div class="lbd" id="lbd"></div><div class="lbh">Нажмите на фото, чтобы закрыть</div>${list.length>1?`<button class="ar l" onclick="lbs(-1)">‹</button><button class="ar r" onclick="lbs(1)">›</button>`:''}`;$('#lb').style.display='block';const c=$('#lbcar');c.scrollLeft=i*c.clientWidth;lbd(i);hPush('lb')}
 const lbd=i=>{const d=$('#lbd');if(d)d.textContent=LBC[i]||''};
 const lbn=c=>{const i=Math.round(c.scrollLeft/c.clientWidth);$('#lbt').textContent=(i+1)+' / '+c.dataset.n;lbd(i)};
 const lbp=(id,i)=>{const p=getI('P',id);if(p&&p.im)lbo(p.im,i,p.im.map(()=>p.n))};
 const lbsv=(id,i)=>{const x=S.find(v=>v.id==id);if(x&&x.im)lbo(x.im,i,x.im.map(()=>x.n))};
 const lbr=id=>{const r=getI('R',id);if(r&&r.img)lbo([r.img],0,[r.text||''])};
 addEventListener('keydown',e=>{const l=$('#lb');if(!l||l.style.display!='block')return;if(e.key=='Escape')lbc();else if(e.key=='ArrowRight')lbs(1);else if(e.key=='ArrowLeft')lbs(-1)});
-const lbc=()=>{$('#lb').style.display='none'};
+const lbc=()=>{$('#lb').style.display='none';hClose('lb')};
 function order(){const u=curU();if(!u){after='shop';LG={};tab='login';nav();return rLogin()}
  const it=col('P').filter(p=>CART[p.id]).map(p=>({n:p.n,q:CART[p.id],p:price(p)[0]}));put('O',{id:'o'+Date.now(),uid:u.id,name:u.name,ph:u.phone,it,tot:it.reduce((a,x)=>a+x.q*x.p,0),st:'new',nw:1});CART={};cSave();nav();toast('Заказ в чате с мастером');go('contact')}
 /* --- Отзывы --- */
@@ -818,11 +846,11 @@ async function cimg(inp){const f=inp.files[0];if(!f)return;const d=await img(f,8
 function cattach(){if(!col('P').some(p=>CART[p.id]))return toast('Корзина пуста. Добавьте товары в магазине.');order()}
 function ost(id,st){if(role!='m'||!mAuth)return;const o=getI('O',id);if(!o||ARC(o))return;if(st=='done'&&!confirm('Товар выдан? Заказ уйдёт в архив.'))return;o.st=st;o.nw=0;if(st=='done'){o.ad=Date.now();toast('Заказ выдан и перенесён в архив')}put('O',o);nav();R()}
 function ocx(id){const u=curU(),o=getI('O',id);if(!u||!o||o.uid!=u.id||(o.st||'new')!='new')return;if(!confirm('Отменить заказ?'))return;o.st='x';o.nw=0;o.ad=Date.now();put('O',o);nav();R()}
-function copen(uid){go('inb');CT=uid;R()}
-function cdelAll(){if(role!='m'||!mAuth||!CT)return;if(!confirm('Удалить переписку?'))return;col('M').filter(m=>m.uid==CT).forEach(m=>rm('M',m.id));CT='';nav();R()}
+function copen(uid){go('inb');CT=uid;R();hPush()}
+function cdelAll(){if(role!='m'||!mAuth||!CT)return;if(!confirm('Удалить переписку?'))return;col('M').filter(m=>m.uid==CT).forEach(m=>rm('M',m.id));CT='';nav();R();hSync()}
 function rThread(){const u=getI('U',CT)||{name:'Клиент',phone:''};
  col('M').forEach(m=>{if(m.uid==CT&&m.nw){m.nw=0;put('M',m)}});col('O').forEach(o=>{if(o.uid==CT&&o.nw){o.nw=0;put('O',o)}});nav();
- $('#main').innerHTML=`<div class="card row"><button class="btn s" onclick="CT='';R()">‹ Назад</button><b class="ut">${esc(u.name||'')}</b>${u.phone?`<a class="btn s" style="text-decoration:none" href="https://wa.me/${esc(u.phone)}?text=${encodeURIComponent(tr('Здравствуйте! Это мастер DIAMOND.'))}" target="_blank" rel="noopener">WhatsApp</a>`:''}</div>`+chatBox(CT,'m')+`<button class="btn s" onclick="cdelAll()">Удалить переписку</button>`;
+ $('#main').innerHTML=`<div class="card row"><button class="btn s" onclick="hBack(()=>{CT='';R()},'ct')">‹ Назад</button><b class="ut">${esc(u.name||'')}</b>${u.phone?`<a class="btn s" style="text-decoration:none" href="https://wa.me/${esc(u.phone)}?text=${encodeURIComponent(tr('Здравствуйте! Это мастер DIAMOND.'))}" target="_blank" rel="noopener">WhatsApp</a>`:''}</div>`+chatBox(CT,'m')+`<button class="btn s" onclick="cdelAll()">Удалить переписку</button>`;
  if($('#ct'))$('#ct').value=CHD;chatRefresh(1)}
 function chatList(){const by={};col('M').filter(m=>m.uid).forEach(m=>{by[m.uid]=1});col('O').filter(o=>o.uid&&!ARC(o)).forEach(o=>{by[o.uid]=1});
  const rows=Object.keys(by).map(uid=>{const t=thr(uid),l=t[t.length-1],un=col('M').filter(m=>m.uid==uid&&m.from!='m'&&m.nw).length+col('O').filter(o=>o.uid==uid&&o.nw).length,u=getI('U',uid)||{name:(col('M').find(m=>m.uid==uid)||{}).name||'Клиент'};return{uid,u,l,un,t:l?l.t:0}}).sort((a,b)=>b.t-a.t);
@@ -869,8 +897,8 @@ const codeMsg=(u,c)=>inL(u.lang||'ru',()=>tr('Ваш код входа в DIAMON
 async function kcopy(m){try{await navigator.clipboard.writeText(m);return 1}catch(e){}try{const t=document.createElement('textarea');t.value=m;t.style.cssText='position:fixed;opacity:0';document.body.appendChild(t);t.select();const ok=document.execCommand('copy');t.remove();return ok?1:0}catch(e){return 0}}
 async function kod(id){if(role!='m'||!mAuth)return;const u=getI('U',id);if(!u)return;const c=await totp(u.sec),m=codeMsg(u,c);KM=m;const ok=await kcopy(m);kmodal(u,c,m,ok)}
 let KM='';
-function kmodal(u,c,m,ok){let e=$('#km');if(!e){e=document.createElement('div');e.id='km';e.style.cssText='position:fixed;inset:0;z-index:70;background:#000b;display:flex;align-items:center;justify-content:center;padding:14px';document.body.appendChild(e)}
-e.innerHTML=`<div class="card" style="max-width:440px;width:100%;margin:0;max-height:92dvh;overflow:auto"><h3 style="margin-top:0">${tr('Код входа клиента')}: <span class="ut">${esc(u.name)}</span></h3><div style="font-size:48px;letter-spacing:10px;text-align:center;font-weight:700;color:var(--p)">${c}</div><p class="mu" id="kst" style="margin:6px 0 10px">${ok?tr('Сообщение скопировано. Вставьте его в чат WhatsApp клиента.'):tr('Не удалось скопировать автоматически. Нажмите «Скопировать».')}</p><pre class="ut" style="white-space:pre-wrap;font:inherit;font-size:14px;background:var(--bg);padding:10px;border-radius:12px;border:1px solid var(--bd);margin:0 0 12px">${esc(m)}</pre><a class="btn" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${dg(u.phone)}?text=${encodeURIComponent(m)}">💬 Открыть WhatsApp</a><div class="row" style="margin-top:10px"><button class="btn s" onclick="kcopy(KM).then(k=>{$('#kst').textContent=tr(k?'Сообщение скопировано. Вставьте его в чат WhatsApp клиента.':'Не удалось скопировать автоматически. Нажмите «Скопировать».')})">Скопировать</button><button class="btn s" onclick="$('#km').remove()">Закрыть</button></div></div>`}
+function kmodal(u,c,m,ok){hPush('km');let e=$('#km');if(!e){e=document.createElement('div');e.id='km';e.style.cssText='position:fixed;inset:0;z-index:70;background:#000b;display:flex;align-items:center;justify-content:center;padding:14px';document.body.appendChild(e)}
+e.innerHTML=`<div class="card" style="max-width:440px;width:100%;margin:0;max-height:92dvh;overflow:auto"><h3 style="margin-top:0">${tr('Код входа клиента')}: <span class="ut">${esc(u.name)}</span></h3><div style="font-size:48px;letter-spacing:10px;text-align:center;font-weight:700;color:var(--p)">${c}</div><p class="mu" id="kst" style="margin:6px 0 10px">${ok?tr('Сообщение скопировано. Вставьте его в чат WhatsApp клиента.'):tr('Не удалось скопировать автоматически. Нажмите «Скопировать».')}</p><pre class="ut" style="white-space:pre-wrap;font:inherit;font-size:14px;background:var(--bg);padding:10px;border-radius:12px;border:1px solid var(--bd);margin:0 0 12px">${esc(m)}</pre><a class="btn" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${dg(u.phone)}?text=${encodeURIComponent(m)}">💬 Открыть WhatsApp</a><div class="row" style="margin-top:10px"><button class="btn s" onclick="kcopy(KM).then(k=>{$('#kst').textContent=tr(k?'Сообщение скопировано. Вставьте его в чат WhatsApp клиента.':'Не удалось скопировать автоматически. Нажмите «Скопировать».')})">Скопировать</button><button class="btn s" onclick="mclose('km')">Закрыть</button></div></div>`}
 async function pasteCode(){try{const t=await navigator.clipboard.readText(),m=String(t).match(/(?:^|\D)(\d{4})(?!\d)/);if(m&&$('#lc')){$('#lc').value=m[1];toast('Код вставлен');return}}catch(e){}toast('Не удалось вставить. Введите код вручную.')}
 function rInb(){if(CT)return rThread();$('#main').innerHTML=`<div class="card row"><span>Новых: <b>${ni()}</b></span><button class="btn s" onclick="col('M').concat(col('R')).forEach(x=>{if(x.nw){x.nw=0;put(x.stars?'R':'M',x)}});nav();R()">Прочитано</button></div><h3>Чаты</h3>`+chatList()+`<h3>Сообщения без входа</h3>`+(col('M').filter(m=>!m.uid).slice().reverse().map(m=>`<div class="card ${m.nw?'new':''}"><b class="ut">${esc(m.name)}</b><br><span class="ut">${esc(m.text)}</span><div style="margin-top:6px"><button class="btn s" onclick="rm('M','${m.id}');rInb()">Удалить</button></div></div>`).join('')||'<p class="mu">Сообщений нет.</p>')+
  '<h3>Отзывы</h3>'+(col('R').slice().reverse().map(r=>`<div class="card ${r.nw?'new':''}">${rvCard(r).replace('class="card"','')}<div>${r.ok?'✅ Клиент разрешил публикацию':'⛔ Публикация не разрешена'}</div><div style="margin-top:6px">${r.pub?`<button class="btn s" onclick="rp('${r.id}',0)">Скрыть</button>`:r.ok?`<button class="btn" onclick="rp('${r.id}',1)">Опубликовать</button>`:''} ${r.img?`<button class="btn s" onclick="rpd('${r.id}')">Удалить фото</button> `:''}<button class="btn s" onclick="rvdel2('${r.id}')">Удалить отзыв</button></div></div>`).join('')||'<p class="mu">Отзывов нет.</p>')}
@@ -882,7 +910,7 @@ function rvclr(){const t=$('#rt')?$('#rt').value:'';RV.img='';rRev();if($('#rt')
 const myPh=()=>{const u=curU();if(!u)return'';const m=col('R').filter(r=>r.uid==u.id&&r.img).slice().reverse();return `<h3>Мои фото причёсок</h3>`+(m.length?`<div class="mph">${m.map(r=>`<div class="mpi" style="background-image:url(${r.img})" onclick="lbo([getI('R','${r.id}').img],0)"><button onclick="event.stopPropagation();rvimg('${r.id}')">×</button></div>`).join('')}</div>`:'<p class="mu">Фото пока нет. Добавьте фото в отзыве.</p>')};
 function rp(id,v){const r=getI('R',id);r.pub=v;r.nw=0;put('R',r);nav();rInb()}
 let sub='';
-const ssub=k=>{sub=k;rSet()};
+const ssub=k=>{sub=k;rSet();hPush()};
 /* --- Удаление пробных сообщений/записей --- */
 let DEL={t:'M',sel:{}};
 const tsOf=x=>+String(x.id).replace(/\D/g,'')||0;
@@ -1013,7 +1041,7 @@ function rSet(){const c=CF(),f=$('#fs'),keep=f._s===sub&&$('#fsc')?$('#fsc').scr
  else if(sub=='adm'){ttl='Настройки мастера';o=`<div class="card">${Object.keys(CONTACTS).length?'<p class="mu" style="margin-top:0">Номера и адрес закреплены в config.js. Это защита от подмены. Чтобы изменить их, отредактируйте config.js.</p>':''}<label>WhatsApp (цифры с кодом страны, без +)</label><input class="f" id="sw" value="${esc(c.wa)}" placeholder="77001234567" ${CONTACTS.wa?'readonly':''}><label>Номер для звонков</label><input class="f" id="stl" value="${esc(c.tel||'')}" placeholder="77001234567" ${CONTACTS.tel?'readonly':''}><label>KaspiGold (номер для переводов)</label><input class="f" id="skp" value="${esc(c.kp||'')}" placeholder="77001234567" ${CONTACTS.kp?'readonly':''}><label>Адрес салона</label><input class="f" id="sa" value="${esc(c.addr)}" ${CONTACTS.addr?'readonly':''}><label>Бонус: визитов до скидки</label><input class="f" id="sn" type="number" value="${c.after}"><label>Размер скидки, %</label><input class="f" id="sp" type="number" value="${c.pct}"><button class="btn" onclick="setCF({wa:dg($('#sw').value),tel:dg($('#stl').value),kp:dg($('#skp').value),addr:$('#sa').value,after:+$('#sn').value||5,pct:+$('#sp').value||0});toast('Сохранено')">Сохранить</button></div>
  <h3>Облако</h3><div class="card">${CLOUD.url?'Подключено ☁️':'Не подключено 💾 (данные только на этом устройстве)'}<br><button class="btn s" onclick="sync();toast('Синхронизация…')">Синхронизировать</button> <button class="btn s" onclick="chkCloud()">Проверить облако</button></div>`}
  else o=[['gen','key','Генератор 2FA','Коды входа для клиентов'],['mp','user','Моя страница','Текст о себе и фото с подписями'],['svc','scissors','Услуги и цены','Редактор, цены и фото работ'],['prod','bag','Товары','Фото, цены и скидки'],['gal','image','Галерея работ','Фото для главного экрана'],['msg','mail','Сообщения и записи','Удалить пробные и лишние'],['bak','image','Резервная копия','Клиенты, галерея, магазин с фото'],['ny','star','Новогоднее оформление','Снег, гирлянда, поздравление'],['pdf','list','База клиентов в PDF','Переписка, покупки, записи'],['sec','lock','Безопасность','Пароль, ключ защиты, подпись'],['adm','user','Настройки мастера','Контакты, бонусы, имя и пароль админа, облако']].map(([k,i,t,d])=>`<button class="card svc" onclick="ssub('${k}')"><i class="si">${ico(i,24)}</i><span><b>${t}</b><small>${d}</small></span><span class="pr" style="color:var(--mu)">${ico('chev',20)}</span></button>`).join('')+`<button class="btn s" onclick="mlo()">Выйти из кабинета</button>`;
- f._s=sub;f.style.display='flex';f.innerHTML=`<div class="fsb"><button onclick="${sub?"ssub('')":"go('ord')"}">${ico(sub?'back':'x',22)}</button><b>${ttl}</b></div><div class="fsc" id="fsc">${o}</div>`;$('#fsc').scrollTop=keep;if(sub=='gen')genR()}
+ f._s=sub;f.style.display='flex';f.innerHTML=`<div class="fsb"><button onclick="${sub?"hBack(()=>ssub(''),'sub')":"go('ord')"}">${ico(sub?'back':'x',22)}</button><b>${ttl}</b></div><div class="fsc" id="fsc">${o}</div>`;$('#fsc').scrollTop=keep;if(sub=='gen')genR()}
 const gdel=id=>{if(role!='m'||!mAuth)return;rm('GL',id);rSet()};
 const ghide=id=>{if(role!='m'||!mAuth)return;put('GH',{id});rSet()};
 const gshow=()=>{if(role!='m'||!mAuth)return;col('GH').forEach(x=>rm('GH',x.id));rSet()};
@@ -1086,6 +1114,6 @@ const mlo=()=>{mAuth=0;dropSess();sv('dm_role','c');sv('dm_tab','home');setRole(
 setInterval(()=>{if(tab=='set'&&mAuth)genR()},1000);
 applyLang();if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 dbReady.then(()=>pinReady).then(purge);mkReady.then(()=>{if(mAuth&&!MKEY){mAuth=0;dropSess();if(role=='m'){role='c';nav();R()}}});
-nav();R();sync();rt();setInterval(sync,10000);addEventListener('online',()=>{sync();rt()});
+nav();R();hInit();sync();rt();setInterval(sync,10000);addEventListener('online',()=>{sync();rt()});
 
 </script></body></html>
