@@ -15,5 +15,5 @@ window.CLOUD_CFG = {
 
   // 3. Ключ подписи мастера. Скопируйте его из Настройки → Безопасность после создания пароля.
   //    Пока поле пустое, защита подписью выключена.
-  masterKey: ''
+  masterKey: 'BA-BY2B7G5A_ByWS3FBvpK_OQIpNInPpABPDg7ijBY_Hb3PIAVEesB1Fi1XTm4jJTZMBlPzjzXnbqZxoahGhVWA'
 };
