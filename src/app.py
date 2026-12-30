@@ -71,7 +71,8 @@ APPS['zharnama'] = {'title': 'ShielyZharnama', 'cmd': 'zharnama', 'home': ('Shie
 APPS['market'] = {'title': '«Свой магазин»', 'cmd': 'market', 'home': ('SvoiMagazine', 'home-server'), 'pages': ('SvoiMagazine', 'home-pages'), 'path': '/SvoiMagazine', 'repo': 'SvoiMagazine', 'sub': '', 'guard': None, 'see': b'id="app"', 'config': None, 'sw': False,
     'src': None, 'count': (('Товаров', 'public.products'), ('Заказов', 'public.orders')), 'probe': ('/rest/v1/categories?select=id&limit=1', None, b'[')}
 # DIAMOND: одна таблица с подписанными записями. Записи переносятся без единого изменения, иначе подпись мастера не совпадёт.
-APPS['diamond'] = {'title': 'DIAMOND', 'cmd': 'diamond', 'home': ('Diamond', 'home-server'), 'path': '/Diamond', 'repo': 'Diamond', 'sub': '', 'guard': 'protect.js', 'config': None,
+# Имена, телефоны, письма и заказы сервер выдаёт только мастеру и самому клиенту, после проверки входа.
+APPS['diamond'] = {'title': 'DIAMOND', 'cmd': 'diamond', 'home': ('Diamond', 'home-server'), 'path': '/Diamond', 'repo': 'Diamond', 'sub': '', 'guard': 'protect.js', 'need': b'dia_book', 'config': None,
     'patch': (('config.js', rb"(?m)^\s*url: '[^']*',", "  url: location.origin + '/Diamond',"), ('config.js', rb"(?m)^\s*key: '[^']*',", "  key: 'home',"),
               ('index.html', rb"connect-src 'self'[^;]*;", "connect-src 'self' https://*.ts.net:10000 wss://*.ts.net:10000;")),
     'src': 'diamond', 'schemas': ('public',), 'public': None, 'sig': None, 'raw': True, 'tables': ['public.dia'], 'push': None, 'buckets': (), 'count': (('Записей', 'public.dia'),), 'probe': ('/rest/v1/dia?select=id&limit=1', None, b'[')}
@@ -364,6 +365,8 @@ def fetch():
                     raise ValueError('нет файлов: ' + ', '.join(miss))
                 if guard and not re.search(rb'<script src="' + guard.encode() + rb'(\?[^"]*)?">', files['index.html']):
                     raise ValueError('нет защиты от копирования')
+                if A.get('need') and A['need'] not in files['index.html']:
+                    raise ValueError('старый вид страницы: он не проверяет права на сервере')
                 if (A.get('sw', True) and len(mark.findall(files['sw.js'])) != 1) or files['index.html'].count(b'<head>') != 1:
                     raise ValueError('другой вид файлов страницы')
                 # База стоит на том же адресе, что и страницы. Память приложения не должна хранить ответы базы.

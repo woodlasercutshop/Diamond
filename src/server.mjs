@@ -6,6 +6,7 @@ import http from 'node:http'; import fs from 'node:fs'; import path from 'node:p
 import postgres from 'postgres';
 import { relations, parse, build } from './embed.mjs';
 import * as live from './live.mjs';
+import { dia } from './dia.mjs';
 import { parts } from 'app:parts';   // функции только этого магазина
 
 const E = process.env, FILES = E.SHOP_FILES, WWW = E.SHOP_WWW, SOCK = E.SHOP_SOCK, BASE = E.SHOP_BASE.replace(/\/+$/, ''), IN = 'http://home', TG = E.SHOP_TELEGRAM || 'https://api.telegram.org';
@@ -80,7 +81,7 @@ function where(t, q, arg) {
   return w.length ? ' where ' + w.join(' and ') : '';
 }
 function orlist(v) { const s = v.replace(/^\(|\)$/g, ''), o = []; let c = '', q = false; for (let i = 0; i < s.length; i++) { const x = s[i]; if (x === '\\' && q) { c += s[++i] ?? ''; continue; } if (x === '"') { q = !q; continue; } if (x === ',' && !q) { o.push(c); c = ''; } else c += x; } o.push(c); return o; }
-const LIM = IS.diamond ? 20000 : 1000;
+const LIM = 1000;
 // Страница просит один объект вместо списка.
 function one(req, text, st) {
   if (!/vnd\.pgrst\.object/.test(req.headers.get('accept') || '')) return raw(text, st);
@@ -319,14 +320,15 @@ async function route(req, ip) {
   try {
     if (p.startsWith('/functions/v1/')) return await functions(req, url);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-    w = p.startsWith('/auth/v1/token') || p === '/auth/v1/signup' || p.startsWith('/storage/v1/object/public/') ? ANON : who(req.headers);
+    w = IS.diamond || p.startsWith('/auth/v1/token') || p === '/auth/v1/signup' || p.startsWith('/storage/v1/object/public/') ? ANON : who(req.headers);
+    if (IS.diamond) { if (p.startsWith('/rest/v1/')) return await DIA(req, url, ip); throw new Bad(404, 'Not found'); }   // DIAMOND: свои правила доступа
     if (p.startsWith('/rest/v1/')) return await rest(req, url, w);
     if ((IS.jasmin || IS.market) && p.startsWith('/auth/v1/')) return await auth(req, url, w, ip);
     if (p.startsWith('/storage/v1/')) return await storage(req, url, w, ip);
     throw new Bad(404, 'Not found');
   } catch (e) { return e instanceof SyntaxError || e instanceof URIError ? reply({ message: 'Invalid request' }, 400) : fail(e, w); }
 }
-const MAX = (IS.diamond ? 40 : 9) << 20;
+let DIA; const MAX = (IS.diamond ? 40 : 9) << 20;
 async function serve(q, s) {
   const url = new URL(q.url, IN), p = url.pathname;
   if (p === '/health') { try { await sql`select 1 from home.kv limit 1`; s.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return s.end('{"ok":true}'); } catch (e) { console.error('База:', e.message); s.writeHead(503); return s.end('{"ok":false}'); } }
@@ -349,6 +351,7 @@ async function serve(q, s) {
 fs.mkdirSync(FILES, { recursive: true, mode: 0o700 });
 for (let i = 0; ; i++) { try { await sql`select 1`; break; } catch (e) { if (i > 20) { console.error('База:', e.message); process.exit(1); } await sleep(1500); } }
 JWT = await kv('jwt'); if (!JWT) { await kv('jwt', crypto.randomBytes(48).toString('base64url')); JWT = await kv('jwt'); }
+if (IS.diamond) DIA = dia({ sql, key: JWT, www: WWW, Bad, reply, busy, peek, clear: k => HITS.delete(k) });
 await catalog(); boot(); LIVE = await kv('mode') === 'live';
 await sql.listen('home_net', () => queue());
 fs.rmSync(SOCK, { force: true });

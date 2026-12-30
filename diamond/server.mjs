@@ -2,9 +2,9 @@ import { createRequire as __cr } from 'node:module'; const require = __cr(import
 
 // src/server.mjs
 import http from "node:http";
-import fs3 from "node:fs";
+import fs4 from "node:fs";
 import path from "node:path";
-import crypto3 from "node:crypto";
+import crypto4 from "node:crypto";
 import zlib from "node:zlib";
 import { promisify } from "node:util";
 
@@ -5554,11 +5554,11 @@ function parse3(s, bad) {
 }
 function build2(h, table, tree, filters) {
   let n = 0;
-  const go = (t2, a, nodes, fs4, join2) => {
+  const go = (t2, a, nodes, fs5, join2) => {
     const cols = [], w = [...join2];
-    for (const [k, v] of fs4) if (!k.includes(".")) w.push(h.cond(t2, k, v, h.arg, a + "."));
+    for (const [k, v] of fs5) if (!k.includes(".")) w.push(h.cond(t2, k, v, h.arg, a + "."));
     const names = new Set(nodes.filter((x) => x.kids).map((x) => x.name));
-    for (const [k] of fs4) if (k.includes(".") && !names.has(k.split(".")[0])) throw h.bad(`'${k.split(".")[0]}' is not an embedded resource in this request`);
+    for (const [k] of fs5) if (k.includes(".") && !names.has(k.split(".")[0])) throw h.bad(`'${k.split(".")[0]}' is not an embedded resource in this request`);
     for (const x of nodes) {
       if (!x.kids) {
         if (x.col === "*") for (const c2 of h.T.get(t2)) cols.push([c2, `${a}.${h.id(c2)}`]);
@@ -5567,7 +5567,7 @@ function build2(h, table, tree, filters) {
       }
       const r = h.R.get(t2 + ">" + x.name);
       if (!r) throw h.bad(`Could not find a relationship between '${t2}' and '${x.name}'`);
-      const b = "e" + ++n, on = r.on.map(([p2, q2]) => `${b}.${h.id(q2)} = ${a}.${h.id(p2)}`), sub = fs4.filter((f2) => f2[0].startsWith(x.name + ".")).map(([k, v]) => [k.slice(x.name.length + 1), v]);
+      const b = "e" + ++n, on = r.on.map(([p2, q2]) => `${b}.${h.id(q2)} = ${a}.${h.id(p2)}`), sub = fs5.filter((f2) => f2[0].startsWith(x.name + ".")).map(([k, v]) => [k.slice(x.name.length + 1), v]);
       const q = go(x.name, b, x.kids, sub, on);
       cols.push([x.as, r.one ? `(select ${q.json} from public.${h.id(x.name)} ${b}${q.where} limit 1)` : `(select coalesce(json_agg(${q.json}), '[]') from public.${h.id(x.name)} ${b}${q.where})`]);
       if (x.inner) w.push(`exists (select 1 from public.${h.id(x.name)} ${b}${q.where})`);
@@ -5662,6 +5662,227 @@ var close2 = () => {
   for (const c2 of ALL) c2.destroy();
 };
 
+// src/dia.mjs
+import crypto3 from "node:crypto";
+import fs3 from "node:fs";
+var OPEN = ["C", "S", "V", "P", "MP", "GL", "GH"];
+var ID = /^[A-Za-z0-9_.-]{1,64}$/;
+var DAY = 864e5;
+var STEP = 180;
+function dia({ sql: sql2, key: key2, www, Bad: Bad2, reply: reply2, busy: busy2, peek: peek2, clear }) {
+  const mac = (x) => crypto3.createHmac("sha256", key2).update("dia|" + x).digest("base64url"), same2 = (a, b) => {
+    const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+    return x.length === y.length && crypto3.timingSafeEqual(x, y);
+  };
+  const give2 = (role, uid, ms) => {
+    const t2 = `${role}~${uid}~${(Date.now() + ms).toString(36)}`;
+    return `d1.${Buffer.from(t2).toString("base64url")}.${mac(t2)}`;
+  };
+  const secret = (uid) => crypto3.createHmac("sha256", key2).update("dia-code|" + uid).digest("hex").slice(0, 32);
+  const code = (uid, off) => {
+    const c2 = Buffer.alloc(8);
+    c2.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 1e3 / STEP) + off));
+    const h = crypto3.createHmac("sha1", secret(uid)).update(c2).digest(), o = h[19] & 15;
+    return String((h.readUInt32BE(o) & 2147483647) % 1e6).padStart(6, "0");
+  };
+  const pinned = () => {
+    try {
+      return /^\s*masterKey:\s*'([\w-]{80,100})'/m.exec(fs3.readFileSync(www + "/config.js", "utf8"))?.[1] || "";
+    } catch {
+      return "";
+    }
+  };
+  const row = async (id2, t2 = sql2) => (await t2`select data from public.dia where id = ${id2}`)[0]?.data, person = async (uid, t2) => {
+    const u = await row("U/" + uid, t2);
+    return u && !u.del ? u : null;
+  };
+  const save = (t2, n, d2) => t2`insert into public.dia(id, coll, data, u) values (${n + "/" + d2.id}, ${n}, ${t2.json(d2)}, ${d2.u}) on conflict (id) do update set data = excluded.data, u = excluded.u`;
+  async function who2(req) {
+    const m = /^Bearer d1\.([\w-]+)\.([\w-]+)$/.exec(req.headers.get("authorization") || "");
+    if (!m) return { role: "g" };
+    const t2 = Buffer.from(m[1], "base64url").toString(), [role, uid, exp] = t2.split("~");
+    if (!same2(mac(t2), m[2]) || parseInt(exp, 36) < Date.now()) throw new Bad2(401, "Sign in again", "signin");
+    if (role === "c" && !await person(uid)) throw new Bad2(401, "Sign in again", "signin");
+    return { role, uid };
+  }
+  const now2 = () => new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 10);
+  function view2(w, n, d2) {
+    if (w.role === "m") return n === "U" && !d2.del ? { ...d2, sec: secret(d2.id) } : d2;
+    if (OPEN.includes(n)) return d2;
+    const mine2 = w.role === "c" && (n === "U" ? d2.id === w.uid : d2.uid === w.uid), gone = { id: d2.id, del: 1, u: d2.u };
+    if (n === "U") {
+      if (!mine2) return null;
+      const { sec, ...x } = d2;
+      return x;
+    }
+    if (mine2) return d2;
+    if (n === "B") return d2.del || d2.st === "x" ? gone : d2.date >= now2() ? { id: d2.id, date: d2.date, time: d2.time, dur: d2.dur, st: "new", u: d2.u } : null;
+    if (n === "R") return d2.pub && !d2.del ? { id: d2.id, name: d2.name, stars: d2.stars, text: d2.text, img: d2.img, pub: 1, u: d2.u } : gone;
+    return null;
+  }
+  const IDX = /* @__PURE__ */ new Map();
+  let run2 = null;
+  const fresh = () => run2 ||= (async () => {
+    const l = await sql2`select id, u from public.dia where coll <> 'ping' limit 50000`, need = l.filter((r) => IDX.get(r.id)?.u !== +r.u).map((r) => r.id);
+    for (let i = 0; i < need.length; i += 500) for (const r of await sql2`select id, coll, u, jsonb_build_object('id', data->'id', 'uid', data->'uid', 'del', data->'del', 'st', data->'st', 'date', data->'date', 'pub', data->'pub') d from public.dia where id in ${sql2(need.slice(i, i + 500))}`) IDX.set(r.id, { id: r.id, coll: r.coll, u: +r.u, d: r.d });
+    if (IDX.size > l.length) {
+      const has = new Set(l.map((r) => r.id));
+      for (const k of IDX.keys()) if (!has.has(k)) IDX.delete(k);
+    }
+  })().finally(() => {
+    run2 = null;
+  });
+  async function read2(req, q, w) {
+    const sel = q.get("select") || "", f2 = q.get("id");
+    if (sel === "id" || sel === "id,u") {
+      if (run2) await run2;
+      await fresh();
+      const l = [...IDX.values()];
+      const o2 = l.filter((r) => view2(w, r.coll, r.d)).map((r) => ({ id: r.id, u: r.u }));
+      return reply2(q.get("limit") === "1" ? o2.slice(0, 1) : o2);
+    }
+    if (sel !== "*" || !f2 || !/^in\.\(/.test(f2)) throw new Bad2(400, "Unknown request");
+    const ids2 = f2.slice(4, -1).split(",").map((x) => x.replace(/^"|"$/g, "")).slice(0, 60), o = [];
+    for (const r of await sql2`select id, coll, data, u from public.dia where id in ${sql2(ids2.length ? ids2 : [""])}`) {
+      const d2 = view2(w, r.coll, r.data);
+      if (d2) o.push({ id: r.id, coll: r.coll, data: d2, u: +r.u });
+    }
+    return reply2(o);
+  }
+  const text3 = (x, n) => typeof x === "string" ? x.slice(0, n) : "", pic = (x) => typeof x === "string" && x.length < 15e5 && /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]{20,}$/.test(x) ? x : "", num = (x) => typeof x === "number" && isFinite(x) ? x : 0;
+  async function mine(t2, w, n, d2, ip) {
+    const u = w.role === "c" ? await person(w.uid, t2) : null, old = await row(n + "/" + d2.id, t2), at = { id: d2.id, u: Date.now() };
+    if (!u) return n === "M" && !old && !d2.uid && !busy2("dm:" + ip, 10, 36e5) ? { ...at, uid: "", name: text3(d2.name, 100), ph: "", text: text3(d2.text, 2e3), nw: 1 } : null;
+    if (n === "U") return old && d2.id === u.id && ["ru", "kk", "en"].includes(d2.lang) && old.lang !== d2.lang ? { ...old, lang: d2.lang, u: at.u } : null;
+    if (old ? old.uid !== u.id || old.del : busy2("dw:" + u.id, 120, 36e5)) return null;
+    const me = { ...at, uid: u.id, name: u.name, ph: u.phone };
+    if (n === "M") return old ? null : { ...me, text: text3(d2.text, 4e3), img: pic(d2.img), from: "c", nw: 1 };
+    if (n === "O") {
+      if (old) return d2.st === "x" && (old.st || "new") === "new" ? { ...old, st: "x", nw: 0, ad: at.u, u: at.u } : null;
+      const it = (Array.isArray(d2.it) ? d2.it : []).slice(0, 50).map((i) => ({ n: text3(i?.n, 200), q: num(i?.q), p: num(i?.p) }));
+      return it.length ? { ...me, it, tot: it.reduce((a, x) => a + x.q * x.p, 0), st: "new", nw: 1 } : null;
+    }
+    if (n === "R") {
+      if (old) return d2.del ? { ...old, del: 1, u: at.u } : old.img && !d2.img ? { ...old, img: "", u: at.u } : null;
+      return { ...at, uid: u.id, name: u.name, stars: Math.min(5, Math.max(1, Math.round(num(d2.stars)) || 5)), text: text3(d2.text, 4e3), img: pic(d2.img), ok: d2.ok ? 1 : 0, pub: 0, nw: 1 };
+    }
+    return null;
+  }
+  async function write(req, w, ip) {
+    const l = JSON.parse(await req.text() || "[]"), rows = Array.isArray(l) ? l : [l];
+    if (rows.length > 5e3) throw new Bad2(413, "Too many rows");
+    await sql2.begin(async (t2) => {
+      for (const r of rows) {
+        const d2 = r?.data, n = r?.coll;
+        if (!d2 || typeof d2 !== "object" || Array.isArray(d2) || !ID.test(String(d2.id)) || r.id !== n + "/" + d2.id || n === "ping") continue;
+        if (w.role !== "m") {
+          const x = await mine(t2, w, n, d2, ip);
+          if (x) await save(t2, n, x);
+          continue;
+        }
+        if (!Number.isSafeInteger(d2.u) || !(await t2`select public.dia_ok(${r.id}, ${n}, ${t2.json(d2)}, ${d2.u}) ok`)[0].ok) throw new Bad2(400, "Bad row");
+        const pin = pinned();
+        if (r.id === "C/mkey" && pin && d2.pub !== pin) throw new Bad2(403, "Master key does not match");
+        if (n === "U") delete d2.sec;
+        await save(t2, n, d2);
+      }
+    });
+    return new Response(null, { status: 201, headers: { "Access-Control-Allow-Origin": "*" } });
+  }
+  const M = (s) => {
+    const [a, b] = String(s).split(":");
+    return +a * 60 + +b;
+  }, phone = (x) => {
+    const d2 = String(x || "").replace(/\D/g, "");
+    if (!/^7\d{10}$/.test(d2)) throw new Bad2(400, "Bad phone", "phone");
+    return d2;
+  };
+  const nonces = /* @__PURE__ */ new Map();
+  const RPC = {
+    // Клиент просит код. Мастер видит просьбу в чате и сам отправляет код. Ответ одинаковый для нового и старого номера.
+    async dia_ask(p2, w, ip) {
+      const ph = phone(p2.phone), name = text3(p2.name, 100).trim(), lang = ["ru", "kk", "en"].includes(p2.lang) ? p2.lang : "ru";
+      if (!name) throw new Bad2(400, "No name", "name");
+      if (busy2("da:" + ip, 30, 36e5)) throw new Bad2(429, "Too many attempts", "wait");
+      if (busy2("dp:" + ph, 1, 6e4) || busy2("dq:" + ph, 10, 36e5)) return { ok: 1 };
+      await sql2.begin(async (t2) => {
+        await t2`select pg_advisory_xact_lock(hashtext('dia-u'))`;
+        let [r] = await t2`select data from public.dia where coll = 'U' and data->>'phone' = ${ph} and data->'del' is null order by u desc limit 1`, u = r?.data;
+        const at = Date.now();
+        if (!u) {
+          u = { id: "u" + at + crypto3.randomBytes(2).toString("hex"), phone: ph, name, created: at, lang, u: at };
+          await save(t2, "U", u);
+        }
+        await save(t2, "M", { id: "m" + at, uid: u.id, name: u.name, ph, text: "🔐 Просит код для входа в приложение", nw: 1, req: 1, u: at });
+      });
+      return { ok: 1 };
+    },
+    async dia_code(p2, w, ip) {
+      const ph = phone(p2.phone), c2 = String(p2.code || "").replace(/\D/g, "");
+      if (busy2("dc:" + ip, 40, 6e5) || peek2("df:" + ph, 6)) throw new Bad2(429, "Too many attempts", "wait");
+      const [r] = await sql2`select data from public.dia where coll = 'U' and data->>'phone' = ${ph} and data->'del' is null order by u desc limit 1`, u = r?.data;
+      if (!u || !(same2(code(u.id, 0), c2) || same2(code(u.id, -1), c2))) {
+        busy2("df:" + ph, 6, 9e5);
+        throw new Bad2(403, "Wrong code", "code");
+      }
+      clear("df:" + ph);
+      const { sec, ...me } = u;
+      return { token: give2("c", u.id, 400 * DAY), uid: u.id, u: me };
+    },
+    async dia_nonce() {
+      const n = crypto3.randomBytes(24).toString("base64url");
+      if (nonces.size > 5e3) nonces.clear();
+      nonces.set(n, Date.now() + 12e4);
+      return { nonce: n };
+    },
+    async dia_master(p2, w, ip) {
+      if (busy2("dk:" + ip, 60, 6e5)) throw new Bad2(429, "Too many attempts", "wait");
+      const end = nonces.get(p2.nonce), pub = pinned() || (await row("C/mkey"))?.pub;
+      nonces.delete(p2.nonce);
+      let ok = false;
+      try {
+        const b = Buffer.from(String(pub), "base64url");
+        ok = end > Date.now() && b.length === 65 && crypto3.verify("sha256", Buffer.from("diamond-login|" + p2.nonce), { key: crypto3.createPublicKey({ format: "jwk", key: { kty: "EC", crv: "P-256", x: b.subarray(1, 33).toString("base64url"), y: b.subarray(33).toString("base64url") } }), dsaEncoding: "ieee-p1363" }, Buffer.from(String(p2.sig), "base64"));
+      } catch {
+        ok = false;
+      }
+      if (!ok) throw new Bad2(403, "Wrong master key", "master");
+      return { token: give2("m", "", 12 * 36e5) };
+    },
+    // Запись: сервер сам проверяет график и занятое время. Два клиента не займут одно время.
+    async dia_book(p2, w) {
+      if (w.role === "g") throw new Bad2(401, "Sign in again", "signin");
+      const uid = w.role === "m" ? String(p2.uid || "") : w.uid, k = String(p2.date), t0 = String(p2.time), n = num(p2.dur);
+      if (!/^\d{4}-\d\d-\d\d$/.test(k) || !/^\d\d:\d\d$/.test(t0) || !Number.isInteger(n) || n < 5 || n > 600 || k < now2() || k > new Date(Date.now() + 62 * DAY).toISOString().slice(0, 10) || busy2("db:" + uid, 12, 36e5)) throw new Bad2(400, "Bad booking", "book");
+      return sql2.begin(async (t2) => {
+        await t2`select pg_advisory_xact_lock(hashtext('dia-b'))`;
+        const u = await person(uid, t2);
+        if (!u) throw new Bad2(401, "Sign in again", "signin");
+        const s = await row("S/main", t2), i = ((/* @__PURE__ */ new Date(k + "T00:00Z")).getUTCDay() + 6) % 7, d2 = s?.W ? s.W[i] : { on: i < 6, f: "10:00", t: "19:00" }, x = s?.X?.[k], a = M(t0), b = a + n;
+        if (!d2 || x === "off" || !d2.on && x !== "on" || a < M(d2.f) || b > M(d2.t)) throw new Bad2(409, "Closed", "taken");
+        for (const r of await t2`select data d from public.dia where coll = 'B' and data->>'date' = ${k} and data->'del' is null and coalesce(data->>'st', '') <> 'x'`) {
+          const c2 = M(r.d.time);
+          if (a < c2 + num(r.d.dur) && b > c2) throw new Bad2(409, "Taken", "taken");
+        }
+        const at = Date.now(), o = { id: "b" + at + crypto3.randomBytes(2).toString("hex"), uid, date: k, time: t0, svc: text3(p2.svc, 200), dur: n, name: u.name, ph: u.phone, nw: 1, st: "new", u: at };
+        await save(t2, "B", o);
+        return o;
+      });
+    }
+  };
+  return async (req, url, ip) => {
+    const n = decodeURIComponent(url.pathname.slice(9)), m = req.method, w = await who2(req);
+    if (n === "dia") {
+      if (m === "GET") return read2(req, url.searchParams, w);
+      if (m === "POST") return write(req, w, ip);
+      throw new Bad2(405, "Method not allowed");
+    }
+    const f2 = n.startsWith("rpc/") && Object.hasOwn(RPC, n.slice(4)) && RPC[n.slice(4)];
+    if (!f2 || m !== "POST") throw new Bad2(404, "Not found");
+    return reply2(await f2(JSON.parse(await req.text() || "{}"), w, ip));
+  };
+}
+
 // app:app:parts
 var parts2 = {};
 
@@ -5676,7 +5897,7 @@ var TG = E3.SHOP_TELEGRAM || "https://api.telegram.org";
 var DB = { host: E3.SHOP_PGHOST || "/var/run/postgresql", port: +E3.SHOP_PGPORT || 5432, database: E3.SHOP_DB, username: E3.SHOP_DB, onnotice: () => {
 }, prepare: false, connection: { statement_timeout: 2e4, idle_in_transaction_session_timeout: 3e4 } };
 var sql = src_default({ ...DB, max: 8, idle_timeout: 120 });
-var SERVICE = "home-" + crypto3.randomBytes(32).toString("hex");
+var SERVICE = "home-" + crypto4.randomBytes(32).toString("hex");
 var log = (...a) => console.log(...a);
 var br = promisify(zlib.brotliCompress);
 var gz = promisify(zlib.gzip);
@@ -5702,10 +5923,10 @@ function fail(e, who2) {
   return reply({ code: "server", message: "Server error" }, 500);
 }
 var b64 = (x) => Buffer.from(x).toString("base64url");
-var hmac2 = (x) => crypto3.createHmac("sha256", JWT).update(x).digest("base64url");
+var hmac2 = (x) => crypto4.createHmac("sha256", JWT).update(x).digest("base64url");
 var eq = (a, b) => {
   const x = Buffer.from(String(a)), y = Buffer.from(String(b));
-  return x.length === y.length && crypto3.timingSafeEqual(x, y);
+  return x.length === y.length && crypto4.timingSafeEqual(x, y);
 };
 var ANON = { role: "anon", claims: '{"role":"anon"}' };
 var ROOT = { role: "service_role", claims: '{"role":"service_role"}' };
@@ -5817,7 +6038,7 @@ function orlist(v) {
   o.push(c2);
   return o;
 }
-var LIM = IS.diamond ? 2e4 : 1e3;
+var LIM = 1e3;
 function one2(req, text3, st) {
   if (!/vnd\.pgrst\.object/.test(req.headers.get("accept") || "")) return raw(text3, st);
   const l = JSON.parse(text3);
@@ -5829,9 +6050,9 @@ async function deep(req, name, q, w) {
     A.push(String(v));
     return `$${A.length}::text`;
   }, bad = (x2) => new Bad(400, x2, "PGRST100"), skip2 = ["select", "order", "limit", "offset", "on_conflict", "columns"];
-  const fs4 = [...q].filter(([k]) => !skip2.includes(k));
-  if (fs4.some(([k]) => !/^\w+(\.\w+)*$/.test(k) || k === "or" || k === "and")) throw bad("failed to parse filter");
-  const x = build2({ T, R: R2, id, col, cond, arg, bad }, name, parse3((q.get("select") || "*").replace(/\s+/g, ""), bad), fs4), from = `from public.${id(name)} t${x.where}`;
+  const fs5 = [...q].filter(([k]) => !skip2.includes(k));
+  if (fs5.some(([k]) => !/^\w+(\.\w+)*$/.test(k) || k === "or" || k === "and")) throw bad("failed to parse filter");
+  const x = build2({ T, R: R2, id, col, cond, arg, bad }, name, parse3((q.get("select") || "*").replace(/\s+/g, ""), bad), fs5), from = `from public.${id(name)} t${x.where}`;
   const n = (k) => {
     const v = q.get(k);
     if (v === null) return null;
@@ -5911,7 +6132,7 @@ async function rest(req, url, w) {
   }
   return out(wrap2(`insert into ${tab}(${names}) select ${names} from json_populate_recordset(null::${tab}, ${arg(JSON.stringify(rows))}::json)${conf}`), 201);
 }
-var sha = (x) => crypto3.createHash("sha256").update(x).digest();
+var sha = (x) => crypto4.createHash("sha256").update(x).digest();
 var HITS = /* @__PURE__ */ new Map();
 setInterval(() => {
   const n = Date.now();
@@ -5931,8 +6152,8 @@ var peek = (k, max2) => {
 };
 var user = (u) => ({ id: u.id, aud: "authenticated", role: "authenticated", ...IS.market ? { phone: u.email.split("@")[0], app_metadata: {}, user_metadata: {} } : { email: u.email }, email_confirmed_at: u.email_confirmed_at, created_at: u.created_at, updated_at: u.updated_at });
 async function session(t2, u, family) {
-  const rt = crypto3.randomBytes(24).toString("base64url");
-  await t2`insert into auth.tokens(hash, user_id, family) values (${sha(rt)}, ${u.id}, ${family || crypto3.randomUUID()})`;
+  const rt = crypto4.randomBytes(24).toString("base64url");
+  await t2`insert into auth.tokens(hash, user_id, family) values (${sha(rt)}, ${u.id}, ${family || crypto4.randomUUID()})`;
   await t2`update auth.users set last_sign_in_at = now() where id = ${u.id}`;
   return reply({ access_token: token(u), token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1e3) + 3600, refresh_token: rt, user: user(u) });
 }
@@ -6028,7 +6249,7 @@ var kind = (b) => b[0] === 255 && b[1] === 216 && b[2] === 255 ? "image/jpeg" : 
 async function give(b, n, cache) {
   let d2;
   try {
-    d2 = await fs3.promises.readFile(file(b, n));
+    d2 = await fs4.promises.readFile(file(b, n));
   } catch (e) {
     if (e.code === "ENOENT" || e.code === "EISDIR") throw new Bad(404, "Object not found", "NoSuchKey");
     throw e;
@@ -6036,8 +6257,8 @@ async function give(b, n, cache) {
   return raw(d2, 200, { "Content-Type": kind(d2) || "application/octet-stream", "Cache-Control": cache, "Content-Security-Policy": "default-src 'none'", "X-Content-Type-Options": "nosniff" });
 }
 async function put(f2, d2) {
-  await fs3.promises.mkdir(path.dirname(f2), { recursive: true });
-  const tmp = `${f2}.${crypto3.randomBytes(4).toString("hex")}.tmp`, h = await fs3.promises.open(tmp, "wx", 384);
+  await fs4.promises.mkdir(path.dirname(f2), { recursive: true });
+  const tmp = `${f2}.${crypto4.randomBytes(4).toString("hex")}.tmp`, h = await fs4.promises.open(tmp, "wx", 384);
   try {
     await h.writeFile(d2);
     await h.sync();
@@ -6045,12 +6266,12 @@ async function put(f2, d2) {
     await h.close();
   }
   try {
-    await fs3.promises.link(tmp, f2);
+    await fs4.promises.link(tmp, f2);
   } catch (e) {
     if (e.code === "EEXIST") throw new Bad(409, "The resource already exists", "Duplicate");
     throw e;
   } finally {
-    await fs3.promises.unlink(tmp);
+    await fs4.promises.unlink(tmp);
   }
 }
 async function storage(req, url, w, ip) {
@@ -6080,7 +6301,7 @@ async function storage(req, url, w, ip) {
     if (d2.length > BUCKETS[m[1]].max) throw new Bad(413, "The object exceeded the maximum allowed size", "EntityTooLarge");
     if (!kind(d2)) throw new Bad(415, "mime type is not supported", "InvalidMimeType");
     await put(f2, d2);
-    return reply({ Key: `${m[1]}/${m[2]}`, Id: crypto3.randomUUID() });
+    return reply({ Key: `${m[1]}/${m[2]}`, Id: crypto4.randomUUID() });
   }
   throw new Bad(404, "Not found");
 }
@@ -6090,8 +6311,8 @@ async function near(input, init) {
   if (IS.bot && u.startsWith(IN + "/local/")) {
     const f2 = path.join(FILES, "..", `watch-${u.slice(IN.length + 7).replace(/[^a-z]/g, "")}.json`);
     try {
-      const st = await fs3.promises.stat(f2);
-      return Date.now() - st.mtimeMs > 3e5 ? raw('{"error":"данные не обновляются"}') : raw(await fs3.promises.readFile(f2, "utf8"));
+      const st = await fs4.promises.stat(f2);
+      return Date.now() - st.mtimeMs > 3e5 ? raw('{"error":"данные не обновляются"}') : raw(await fs4.promises.readFile(f2, "utf8"));
     } catch {
       return raw('{"error":"нет данных"}');
     }
@@ -6121,7 +6342,7 @@ async function telegram(p2, init) {
 async function poll() {
   const tk = E3.TELEGRAM_BOT_TOKEN;
   if (!tk || !IS.bot) return;
-  const mark = crypto3.createHmac("sha256", tk).update("webhook").digest("hex").slice(0, 40);
+  const mark = crypto4.createHmac("sha256", tk).update("webhook").digest("hex").slice(0, 40);
   let off = 0, clean = false;
   const ask = (m, b, ms) => fetch(`${TG}/bot${tk}/${m}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b), signal: AbortSignal.timeout(ms) }).then((r) => r.json());
   for (; ; ) {
@@ -6233,7 +6454,7 @@ async function pages(q, s, url) {
   const f2 = WWW + p2;
   let st;
   try {
-    st = await fs3.promises.stat(f2);
+    st = await fs4.promises.stat(f2);
   } catch {
     return none();
   }
@@ -6246,7 +6467,7 @@ async function pages(q, s, url) {
       const k = e + f2 + tag;
       let b = PACK.get(k);
       if (!b) {
-        const d2 = await fs3.promises.readFile(f2);
+        const d2 = await fs4.promises.readFile(f2);
         b = await (e === "br" ? br(d2, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }) : gz(d2));
         if (PACK.size > 400) PACK.clear();
         PACK.set(k, b);
@@ -6256,7 +6477,7 @@ async function pages(q, s, url) {
   }
   if (q.method === "HEAD") return out(200, "", { ...h, "Content-Length": st.size });
   s.writeHead(200, { "X-Content-Type-Options": "nosniff", ...h, "Content-Length": st.size });
-  fs3.createReadStream(f2).on("error", () => s.destroy()).pipe(s);
+  fs4.createReadStream(f2).on("error", () => s.destroy()).pipe(s);
 }
 async function route(req, ip) {
   const url = new URL(req.url), p2 = url.pathname;
@@ -6264,7 +6485,11 @@ async function route(req, ip) {
   try {
     if (p2.startsWith("/functions/v1/")) return await functions(req, url);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-    w = p2.startsWith("/auth/v1/token") || p2 === "/auth/v1/signup" || p2.startsWith("/storage/v1/object/public/") ? ANON : who(req.headers);
+    w = IS.diamond || p2.startsWith("/auth/v1/token") || p2 === "/auth/v1/signup" || p2.startsWith("/storage/v1/object/public/") ? ANON : who(req.headers);
+    if (IS.diamond) {
+      if (p2.startsWith("/rest/v1/")) return await DIA(req, url, ip);
+      throw new Bad(404, "Not found");
+    }
     if (p2.startsWith("/rest/v1/")) return await rest(req, url, w);
     if ((IS.jasmin || IS.market) && p2.startsWith("/auth/v1/")) return await auth(req, url, w, ip);
     if (p2.startsWith("/storage/v1/")) return await storage(req, url, w, ip);
@@ -6273,6 +6498,7 @@ async function route(req, ip) {
     return e instanceof SyntaxError || e instanceof URIError ? reply({ message: "Invalid request" }, 400) : fail(e, w);
   }
 }
+var DIA;
 var MAX2 = (IS.diamond ? 40 : 9) << 20;
 async function serve(q, s) {
   const url = new URL(q.url, IN), p2 = url.pathname;
@@ -6321,7 +6547,7 @@ async function serve(q, s) {
   s.writeHead(r.status, Object.fromEntries(r.headers));
   s.end(q.method === "HEAD" ? void 0 : Buffer.from(await r.arrayBuffer()));
 }
-fs3.mkdirSync(FILES, { recursive: true, mode: 448 });
+fs4.mkdirSync(FILES, { recursive: true, mode: 448 });
 for (let i = 0; ; i++) {
   try {
     await sql`select 1`;
@@ -6336,14 +6562,15 @@ for (let i = 0; ; i++) {
 }
 JWT = await kv("jwt");
 if (!JWT) {
-  await kv("jwt", crypto3.randomBytes(48).toString("base64url"));
+  await kv("jwt", crypto4.randomBytes(48).toString("base64url"));
   JWT = await kv("jwt");
 }
+if (IS.diamond) DIA = dia({ sql, key: JWT, www: WWW, Bad, reply, busy, peek, clear: (k) => HITS.delete(k) });
 await catalog();
 boot();
 LIVE = await kv("mode") === "live";
 await sql.listen("home_net", () => queue());
-fs3.rmSync(SOCK, { force: true });
+fs4.rmSync(SOCK, { force: true });
 var srv = http.createServer((q, s) => serve(q, s).catch((e) => {
   console.error("Запрос:", e.message);
   if (!s.headersSent) s.writeHead(500, { ...CORS, "Content-Type": "application/json" });
@@ -6360,7 +6587,7 @@ srv.requestTimeout = 9e4;
 srv.headersTimeout = 15e3;
 srv.keepAliveTimeout = 65e3;
 srv.listen(SOCK, () => {
-  fs3.chmodSync(SOCK, 384);
+  fs4.chmodSync(SOCK, 384);
   log(`Сервер ${"diamond"} готов. Режим: ${LIVE ? "рабочий" : "проверка"}.`);
 });
 clock2();

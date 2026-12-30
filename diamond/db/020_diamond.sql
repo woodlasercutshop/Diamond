@@ -17,11 +17,9 @@ drop trigger if exists dia_tell_t on public.dia;
 create trigger dia_tell_t after insert or update on public.dia for each statement execute function public.dia_tell();
 revoke execute on function public.dia_guard(), public.dia_tell() from public;
 
-grant usage on schema public to anon;
+-- Таблица закрыта для гостя и клиента. Данные выдаёт только сервер, после проверки входа (src/dia.mjs).
 alter table public.dia enable row level security;
-revoke all on public.dia from anon, authenticated;
-grant select, insert, update on public.dia to anon;
 drop policy if exists dia_read on public.dia; drop policy if exists dia_ins on public.dia; drop policy if exists dia_upd on public.dia;
-create policy dia_read on public.dia for select to anon using (true);
-create policy dia_ins on public.dia for insert to anon with check (public.dia_ok(id, coll, data, u));
-create policy dia_upd on public.dia for update to anon using (true) with check (public.dia_ok(id, coll, data, u));
+revoke all on public.dia from public, anon, authenticated;
+revoke execute on function public.dia_ok(text, text, jsonb, bigint) from public;
+create index if not exists dia_phone_idx on public.dia((data->>'phone')) where coll = 'U';
