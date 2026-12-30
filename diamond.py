@@ -1106,6 +1106,7 @@ def status():
         print(f'  База:   {USER}, только для бота.')
         return
     print(f'  Адрес:  {url}/')
+    print('          Не копируйте адрес с этого экрана: экран делит его на две строки. Откройте ссылку из чата.')
     print('  Режим:  ' + {'live': 'рабочий, ОТКРЫТ ДЛЯ ВСЕХ' if handlers()[1] else 'рабочий, закрыт для других', 'check': 'проверка, виден только в вашей сети Tailscale'}.get(mode, 'данных ещё нет'))
     if not A.get('db', True):
         s = json.load(open(DATA + '/stores.json')) if os.path.exists(DATA + '/stores.json') else {}
