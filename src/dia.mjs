@@ -92,7 +92,7 @@ export function dia({ sql, key, www, Bad, reply, busy, peek, clear }) {
     await sql.begin(async t => {
       for (const r of rows) {
         const d = r?.data, n = r?.coll; if (!d || typeof d !== 'object' || Array.isArray(d) || !ID.test(String(d.id)) || r.id !== n + '/' + d.id || n === 'ping') continue;
-        if (w.role !== 'm') { const x = await mine(t, w, n, d, ip); if (x) await save(t, n, x); continue; }
+        if (w.role !== 'm' && !(w.role === 'd' && (n === 'P' || r.id === 'D/main'))) { const x = await mine(t, w, n, d, ip); if (x) await save(t, n, x); continue; }
         if (r.id === 'D/main') { await saveSite(t, d); continue; }
         if (!Number.isSafeInteger(d.u) || !(await t`select public.dia_ok(${r.id}, ${n}, ${t.json(d)}, ${d.u}) ok`)[0].ok) throw new Bad(400, 'Bad row');
         if (r.id === 'C/mkey') continue; if (n === 'U') delete d.sec; delete d.sig; await save(t, n, d);
@@ -124,7 +124,7 @@ export function dia({ sql, key, www, Bad, reply, busy, peek, clear }) {
     // Вход админа и разработчика: номер и пароль. Пароль задаёт владелец на ноутбуке: sudo diamond parol
     async dia_in(p, w, ip) {
       const ph = phone(p.phone), pw = String(p.pass || ''); if (busy('si:' + ip, 8, 900000) || busy('sp:' + ph, 20, 900000)) throw new Bad(429, 'Too many attempts', 'wait');
-      const [s] = await sql`select role, hash, ver from home.dia_staff where phone = ${ph}`, good = await pwOk(pw, s?.hash); if (!s || !good) throw new Bad(403, 'Wrong password', 'pass');
+      const [s] = await sql`select role, hash, ver from home.dia_staff where phone = ${ph}`, good = await pwOk(pw, s?.hash); if (!s) throw new Bad(403, 'Unknown number', 'who'); if (!good) throw new Bad(403, 'Wrong password', 'pass');
       clear('si:' + ip); clear('sp:' + ph); if (s.role === 'dev') return { role: 'd', token: give('d', s.ver, STAFF) };
       const [d] = await sql`select phone from home.dia_staff where role = 'dev'`; if (!d) return { role: 'm', token: give('m', s.ver, STAFF), solo: 1 };   // разработчика ещё нет: хватает пароля
       // Второй шаг: разработчик разрешает вход. Новый запрос закрывает прежние.
@@ -145,10 +145,10 @@ export function dia({ sql, key, www, Bad, reply, busy, peek, clear }) {
     },
     // Редактор: публикация, прежние версии и возврат. Только админ.
     async dia_site(p, w) {
-      if (w.role !== 'm') throw new Bad(401, 'Sign in again', 'signin'); const u = await siteU(); if (!p.force && u !== (+p.base || 0)) throw new Bad(409, 'Another version is published', 'other');
+      if (w.role !== 'm' && w.role !== 'd') throw new Bad(401, 'Sign in again', 'signin'); const u = await siteU(); if (!p.force && u !== (+p.base || 0)) throw new Bad(409, 'Another version is published', 'other');
       const d = await sql.begin(t => saveSite(t, p.data)); return { data: d };
     },
-    async dia_sites(p, w) { if (w.role !== 'm') throw new Bad(401, 'Sign in again', 'signin'); return p.u ? (await sql`select data from home.dia_site_log where u = ${+p.u || 0}`)[0]?.data || null : (await sql`select u from home.dia_site_log order by u desc`).map(r => +r.u); },
+    async dia_sites(p, w) { if (w.role !== 'm' && w.role !== 'd') throw new Bad(401, 'Sign in again', 'signin'); return p.u ? (await sql`select data from home.dia_site_log where u = ${+p.u || 0}`)[0]?.data || null : (await sql`select u from home.dia_site_log order by u desc`).map(r => +r.u); },
     // Кабинет разработчика: только разрешение входа админа. Данных клиентов здесь нет.
     async dia_asks(p, w) { dev(w); const [s] = await sql`select phone from home.dia_staff where role = 'admin'`; return { wa: s?.phone || '', list: await sql`select id, device, extract(epoch from at)::bigint::int at, ${ASK(sql)} from home.dia_ask where at > now() - interval '30 days' order by dia_ask.at desc limit 12` }; },
     async dia_allow(p, w) {

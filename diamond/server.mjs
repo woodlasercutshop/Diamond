@@ -5891,7 +5891,7 @@ function dia({ sql: sql2, key: key2, www, Bad: Bad2, reply: reply2, busy: busy2,
       for (const r of rows) {
         const d2 = r?.data, n = r?.coll;
         if (!d2 || typeof d2 !== "object" || Array.isArray(d2) || !ID.test(String(d2.id)) || r.id !== n + "/" + d2.id || n === "ping") continue;
-        if (w.role !== "m") {
+        if (w.role !== "m" && !(w.role === "d" && (n === "P" || r.id === "D/main"))) {
           const x = await mine(t2, w, n, d2, ip);
           if (x) await save(t2, n, x);
           continue;
@@ -5957,7 +5957,8 @@ function dia({ sql: sql2, key: key2, www, Bad: Bad2, reply: reply2, busy: busy2,
       const ph = phone(p2.phone), pw = String(p2.pass || "");
       if (busy2("si:" + ip, 8, 9e5) || busy2("sp:" + ph, 20, 9e5)) throw new Bad2(429, "Too many attempts", "wait");
       const [s] = await sql2`select role, hash, ver from home.dia_staff where phone = ${ph}`, good = await pwOk(pw, s?.hash);
-      if (!s || !good) throw new Bad2(403, "Wrong password", "pass");
+      if (!s) throw new Bad2(403, "Unknown number", "who");
+      if (!good) throw new Bad2(403, "Wrong password", "pass");
       clear("si:" + ip);
       clear("sp:" + ph);
       if (s.role === "dev") return { role: "d", token: give2("d", s.ver, STAFF) };
@@ -5998,14 +5999,14 @@ function dia({ sql: sql2, key: key2, www, Bad: Bad2, reply: reply2, busy: busy2,
     },
     // Редактор: публикация, прежние версии и возврат. Только админ.
     async dia_site(p2, w) {
-      if (w.role !== "m") throw new Bad2(401, "Sign in again", "signin");
+      if (w.role !== "m" && w.role !== "d") throw new Bad2(401, "Sign in again", "signin");
       const u = await siteU();
       if (!p2.force && u !== (+p2.base || 0)) throw new Bad2(409, "Another version is published", "other");
       const d2 = await sql2.begin((t2) => saveSite(t2, p2.data));
       return { data: d2 };
     },
     async dia_sites(p2, w) {
-      if (w.role !== "m") throw new Bad2(401, "Sign in again", "signin");
+      if (w.role !== "m" && w.role !== "d") throw new Bad2(401, "Sign in again", "signin");
       return p2.u ? (await sql2`select data from home.dia_site_log where u = ${+p2.u || 0}`)[0]?.data || null : (await sql2`select u from home.dia_site_log order by u desc`).map((r) => +r.u);
     },
     // Кабинет разработчика: только разрешение входа админа. Данных клиентов здесь нет.
