@@ -13,12 +13,14 @@
   sudo %CMD% backups           список копий
   sudo %CMD% restore           вернуть данные из последней копии
   sudo %CMD% code              код входа владельца (только «Свой магазин»)
+  sudo %CMD% parol             задать пароль админа или разработчика (только DIAMOND)
+  sudo %CMD% kod               код входа админа без телефона разработчика (только DIAMOND)
   sudo %CMD% remove            убрать приложение, данные и копии остаются
 
 Пароль базы Supabase вводится только на этом ноутбуке. Программа не хранит его. Из Supabase программа только читает.
 Другие приложения и сайты сервера программа не меняет.
 """
-import builtins, datetime, getpass, hashlib, io, json, os, pwd, re, secrets, shutil, signal, socket, subprocess, sys, tarfile, time, urllib.error, urllib.parse, urllib.request
+import base64, builtins, datetime, getpass, hashlib, io, json, os, pwd, re, secrets, shutil, signal, socket, subprocess, sys, tarfile, time, unicodedata, urllib.error, urllib.parse, urllib.request
 
 GH = 'https://codeload.github.com/woodlasercutshop/%s/tar.gz/refs/heads/%s'
 # Проекты Supabase, из которых идут данные: номер проекта, область, название.
@@ -96,7 +98,7 @@ WATCH = r'''select jsonb_build_object('staff', (select coalesce(jsonb_agg(jsonb_
           where x.chat_id = c.id and x.author = 'client' and x.created_at > now() - interval '3 days' and x.created_at > coalesce(c.staff_at, '-infinity')
             and x.id > coalesce((select max(s.id) from @.messages s where s.chat_id = c.id and s.author = 'seller'), 0)) m
         where m.first is not null) z));'''
-OK_PATH = re.compile(r'^(?!(?:demo|tools|supabase|\.github)/)(?:[\w-]+/)*[\w-][\w.-]*\.(?:html|js|css|json|webmanifest|woff2|png|jpe?g|webp|svg|ico|txt|bin)$')
+OK_PATH = re.compile(r'^(?!(?:demo|tools|supabase|\.github)/)(?:[\w-]+/)*[\w-][\w.-]*\.(?:html|js|css|json|webmanifest|woff2|png|jpe?g|webp|svg|ico|txt|bin|mp4)$')
 MAX_FILE, MAX_ALL = 12 << 20, 200 << 20
 
 
@@ -1028,6 +1030,8 @@ def live():
     ts_ready()
     if not A['src'] and not kv('house'):
         stop(f'Владельца ещё нет. Введите: sudo {CMD} code')
+    if APP == 'diamond' and 'admin' not in staff():
+        stop('Пароль админа ещё не задан. Введите: sudo diamond parol')
     if kv('mode') != 'live':
         if A['src']:
             print('1/3 Переношу последние данные')
@@ -1067,6 +1071,107 @@ def code(skip=False):
     c = psql("select home.owner_code('+7' || :'p');", p=d[-10:])
     print(f'    Ваш код входа: {c}. Код действует 15 минут. Код работает один раз.')
     print('    Откройте магазин. Нажмите «Войти». Введите номер и этот код.')
+
+
+def renew():
+    """Обновляет саму программу, сервер и страницы. Данные не меняются."""
+    unit_text()
+    me = open(os.path.realpath(__file__), 'rb').read()
+    if os.path.realpath(__file__) != BIN:
+        write(BIN, me, 0o755)
+    os.chmod(BIN, 0o755)
+    if open(TOOL, 'rb').read() != me:
+        write(TOOL, me, 0o755)
+        for name, text in units(unit_port(), base_url(), ts_ready()[1]).items():
+            write('/etc/systemd/system/' + name, text)
+        run('systemctl', 'daemon-reload')
+        for n in ('server', 'pages'):        # новая программа проверяет файлы заново
+            for x in ('etag', 'mark'):
+                if os.path.exists(f'{STAGE}/{n}.{x}'):
+                    os.unlink(f'{STAGE}/{n}.{x}')
+    print('Беру новую версию с GitHub', flush=True)
+    update()
+
+
+def staff():
+    """Кто уже имеет пароль: admin, dev."""
+    return psql('select role from home.dia_staff;').split() if psql("select to_regclass('home.dia_staff') is not null;") == 't' else []
+
+
+def ask_staff(role):
+    """Номер и пароль. Пароль виден только на этом экране ввода, в базу идёт его отпечаток."""
+    who = {'admin': 'админа', 'dev': 'разработчика'}[role]
+    have = dict(x.split('|') for x in psql('select role, phone from home.dia_staff;').splitlines())
+    try:
+        while True:
+            d = re.sub(r'\D', '', input(f'\n    Номер WhatsApp {who}, например 87001234567' + (f'. Enter: оставить +{have[role]}' if role in have else '. Enter: пропустить') + ': '))
+            if not d:
+                if role not in have:
+                    return False
+                d = have[role]
+            if len(d) in (10, 11) and d[-10] == '7' and (len(d) == 10 or d[0] in '78'):
+                d = '7' + d[-10:]
+                if d not in [v for k, v in have.items() if k != role]:
+                    break
+                print('    Этот номер уже занят. У админа и разработчика должны быть разные номера.')
+            else:
+                print('    Номер имеет неверный вид.')
+        print('    Пароль: не меньше 10 знаков, буквы и цифры. Экран не показывает пароль.')
+        while True:
+            p = getpass.getpass(f'    Новый пароль {who}: ').strip()
+            bad = 'меньше 10 знаков' if len(p) < 10 else 'слишком длинный' if len(p) > 200 else 'нужны буквы и цифры' if not re.search(r'[^\W\d_]', p) or not re.search(r'\d', p) else 'в пароле номер телефона' if d[-7:] in p else ''
+            if bad:
+                print(f'    Пароль не подходит: {bad}.')
+            elif getpass.getpass('    Повторите пароль: ').strip() != p:
+                print('    Пароли разные. Введите их ещё раз.')
+            else:
+                break
+    except (EOFError, OSError):
+        stop('Ввод прерван. Пароль не изменён.')
+    salt = secrets.token_bytes(16)
+    b = lambda x: base64.urlsafe_b64encode(x).decode().rstrip('=')
+    h = 's1$' + b(salt) + '$' + b(hashlib.scrypt(unicodedata.normalize('NFC', p).encode(), salt=salt, n=32768, r=8, p=3, maxmem=80 << 20, dklen=32))
+    psql("insert into home.dia_staff(role, phone, hash) values (:'r', :'d', :'h') on conflict (role) do update set phone = excluded.phone, hash = excluded.hash, ver = home.dia_staff.ver + 1, at = now();", r=role, d=d, h=h)
+    print(f'    ГОТОВО: пароль {who} задан. Прежние входы закрыты.')
+    return True
+
+
+def parol():
+    if APP != 'diamond':
+        stop('Этой команды нет.')
+    renew()
+    if psql("select to_regclass('home.dia_staff') is not null;") != 't':
+        stop('Новая версия ещё не пришла с GitHub. Повторите команду через 5 минут.')
+    if 'admin' not in staff():
+        if not ask_staff('admin'):
+            stop('Номер не введён. Пароль не задан.')
+        print('\n    Теперь разработчик. Он разрешает админу вход по коду.')
+        ask_staff('dev')
+    else:
+        try:
+            n = input('\n    Чей пароль задать? 1: админ, 2: разработчик. Введите 1 или 2: ').strip()
+        except (EOFError, OSError):
+            n = ''
+        if n not in ('1', '2'):
+            stop('Нужно ввести 1 или 2. Пароль не изменён.')
+        if not ask_staff('admin' if n == '1' else 'dev'):
+            stop('Номер не введён. Пароль не изменён.')
+    run('systemctl', 'restart', UNIT + '.service')   # счётчики неверных попыток начинаются заново
+    healthy()
+    print()
+    status()
+
+
+def kod():
+    """Запасной путь: разработчик недоступен, владелец разрешает последний запрос админа на ноутбуке."""
+    if APP != 'diamond':
+        stop('Этой команды нет.')
+    i = psql("select id from home.dia_ask where st in ('new', 'ok') and at > now() - interval '15 minutes' order by at desc limit 1;")
+    if not i:
+        stop('Запроса на вход нет. Сначала введите номер и пароль админа в приложении. Потом повторите команду.')
+    c = f'{secrets.randbelow(1000000):06d}'
+    psql("update home.dia_ask set st = 'ok', code = :'c', until = now() + interval '5 minutes', tries = 0 where id = :'i';", i=i, c=hashlib.sha256(f'{i}:{c}'.encode()).hexdigest())
+    print(f'Код входа админа: {c}. Код действует 5 минут и один раз.')
 
 
 def secret(skip=False):
@@ -1114,6 +1219,9 @@ def status():
         print('  Магазины на этом ноутбуке: ' + (', '.join({'jasmin': '«Жасмин»', 'rise': 'Rise', 'wlc': 'WoodLasercut', 'market': '«Свой магазин»'}[x] for x in s) or 'ещё нет'))
         return
     print(f'  База:   {USER}, только для этого приложения.' + ''.join(f' {n}: {psql(f"select count(*) from {t};")}.' for n, t in A['count']))
+    if APP == 'diamond':
+        have = staff()
+        print('  Вход:   ' + ('пароль админа задан' if 'admin' in have else 'пароля админа НЕТ. Введите: sudo diamond parol') + (', разработчик разрешает вход по коду' if 'dev' in have else ', разработчика ещё нет'))
     last = (copies() or [''])[0]
     print('  Копия:  каждый день' + (', последняя ' + re.sub(r'^(\d+)-(\d+)-(\d+)_(\d+)-(\d+)-\d+$', r'\3.\2.\1 \4:\5', last) if last else ''))
 
@@ -1156,9 +1264,9 @@ def main():
     if cmd == 'sync' and not A.get('src'):
         stop('Переносить нечего. Команда не нужна.')
     todo = {'code': code, 'install': install, 'status': status, 'sync': lambda: (sync(), status()), 'live': live, 'update': lambda: (update(), status()), 'backup': backup, 'fetch': fetch, 'apply': apply, 'keep': keep, 'secret': secret,
-            'start': lambda: switch(True), 'stop': lambda: switch(False), 'backups': backups, 'remove': remove, 'restore': lambda: restore(*args[:1])}.get(cmd)
+            'start': lambda: switch(True), 'stop': lambda: switch(False), 'backups': backups, 'remove': remove, 'parol': parol, 'kod': kod, 'restore': lambda: restore(*args[:1])}.get(cmd)
     if not todo:
-        stop('Команды: install, status, sync, live, update, start, stop, backup, backups, restore, remove')
+        stop('Команды: install, status, sync, live, update, start, stop, backup, backups, restore, remove' + (', parol, kod' if APP == 'diamond' else ''))
     if cmd != 'fetch' and os.geteuid():
         stop(f'Введите команду с sudo: sudo {CMD} {cmd}')
     os.umask(0o022)

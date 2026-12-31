@@ -293,7 +293,7 @@ async function clock() {
 }
 
 // ---------- Страницы ----------
-const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', webmanifest: 'application/manifest+json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', woff2: 'font/woff2', ico: 'image/x-icon', txt: 'text/plain; charset=utf-8' };
+const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', webmanifest: 'application/manifest+json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', woff2: 'font/woff2', ico: 'image/x-icon', mp4: 'video/mp4', txt: 'text/plain; charset=utf-8' };
 const PACK = new Map();
 async function pages(q, s, url) {
   let p; try { p = decodeURIComponent(url.pathname); } catch { p = '/?'; }
@@ -304,13 +304,19 @@ async function pages(q, s, url) {
   if (IS.bot || !/^(\/[\w-]+)*\/[\w-][\w.-]*$/.test(p)) return none();
   const type = MIME[p.split('.').pop()]; if (!type) return none();
   const f = WWW + p; let st; try { st = await fs.promises.stat(f); } catch { return none(); } if (!st.isFile()) return none();
-  const tag = `"${st.ino.toString(36)}-${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`, h = { 'Content-Type': type, ETag: tag, Vary: 'Accept-Encoding', 'Cache-Control': /^(image|font)/.test(type) ? 'public, max-age=604800' : 'no-cache' };
+  const tag = `"${st.ino.toString(36)}-${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`, h = { 'Content-Type': type, ETag: tag, Vary: 'Accept-Encoding', 'Cache-Control': /^(image|font|video)/.test(type) ? 'public, max-age=604800' : 'no-cache' };
   if ((q.headers['if-none-match'] || '').split(/\s*,\s*/).some(x => x.replace(/^W\//, '') === tag)) return out(304, '', h);
-  if (st.size > 900 && !/^(image\/(png|jpeg|webp|x-icon)|font)/.test(type)) {
+  if (st.size > 900 && !/^(image\/(png|jpeg|webp|x-icon)|font|video)/.test(type)) {
     const ae = String(q.headers['accept-encoding'] || ''), e = /\bbr\b/.test(ae) ? 'br' : /\bgzip\b/.test(ae) ? 'gzip' : '';
     if (e) { const k = e + f + tag; let b = PACK.get(k); if (!b) { const d = await fs.promises.readFile(f); b = await (e === 'br' ? br(d, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }) : gz(d)); if (PACK.size > 400) PACK.clear(); PACK.set(k, b); } return out(200, b, { ...h, 'Content-Encoding': e, 'Content-Length': b.length }); }
   }
   if (q.method === 'HEAD') return out(200, '', { ...h, 'Content-Length': st.size });
+  // Видео: телефон просит файл частями.
+  const rg = /^video/.test(type) && /^bytes=(\d*)-(\d*)$/.exec(q.headers.range || ''); if (/^video/.test(type)) h['Accept-Ranges'] = 'bytes';
+  if (rg && (rg[1] || rg[2])) {
+    const a = rg[1] ? +rg[1] : Math.max(0, st.size - +rg[2]), b = rg[1] && rg[2] ? Math.min(+rg[2], st.size - 1) : st.size - 1; if (a > b) return out(416, '', { 'Content-Range': `bytes */${st.size}` });
+    s.writeHead(206, { 'X-Content-Type-Options': 'nosniff', ...h, 'Content-Range': `bytes ${a}-${b}/${st.size}`, 'Content-Length': b - a + 1 }); return void fs.createReadStream(f, { start: a, end: b }).on('error', () => s.destroy()).pipe(s);
+  }
   s.writeHead(200, { 'X-Content-Type-Options': 'nosniff', ...h, 'Content-Length': st.size }); fs.createReadStream(f).on('error', () => s.destroy()).pipe(s);
 }
 
@@ -351,7 +357,7 @@ async function serve(q, s) {
 fs.mkdirSync(FILES, { recursive: true, mode: 0o700 });
 for (let i = 0; ; i++) { try { await sql`select 1`; break; } catch (e) { if (i > 20) { console.error('База:', e.message); process.exit(1); } await sleep(1500); } }
 JWT = await kv('jwt'); if (!JWT) { await kv('jwt', crypto.randomBytes(48).toString('base64url')); JWT = await kv('jwt'); }
-if (IS.diamond) DIA = dia({ sql, key: JWT, www: WWW, Bad, reply, busy, peek, clear: k => HITS.delete(k) });
+if (IS.diamond) DIA = dia({ sql, key: JWT, Bad, reply, busy, peek, clear: k => HITS.delete(k) });
 await catalog(); boot(); LIVE = await kv('mode') === 'live';
 await sql.listen('home_net', () => queue());
 fs.rmSync(SOCK, { force: true });

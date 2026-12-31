@@ -1,25 +1,35 @@
 // DIAMOND: кто что видит. Права проверяет сервер, а не страница.
-// Мастер: видит всё. Вход: подпись ключом мастера. Открытый ключ закреплён в config.js на GitHub.
+// Админ (мастер): видит всё. Вход: номер, пароль и код. Код появляется, когда разработчик разрешает вход.
+// Разработчик: только разрешает или запрещает вход админа. Записей, клиентов, писем и заказов он не видит.
 // Клиент: видит только свои записи, заказы, чат и отзывы. Вход: номер и код от мастера, код проверяет сервер.
 // Гость: видит услуги, товары, фото, опубликованные отзывы и занятое время без имён и номеров.
-import crypto from 'node:crypto'; import fs from 'node:fs';
-const OPEN = ['C', 'S', 'V', 'P', 'MP', 'GL', 'GH'], ID = /^[A-Za-z0-9_.-]{1,64}$/, DAY = 864e5, STEP = 180;
+import crypto from 'node:crypto'; import { promisify } from 'node:util';
+const OPEN = ['C', 'S', 'V', 'P', 'MP', 'GL', 'GH'], ID = /^[A-Za-z0-9_.-]{1,64}$/, DAY = 864e5, STEP = 180, STAFF = 30 * DAY;
 export function dia({ sql, key, www, Bad, reply, busy, peek, clear }) {
   const mac = x => crypto.createHmac('sha256', key).update('dia|' + x).digest('base64url'), same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
   const give = (role, uid, ms) => { const t = `${role}~${uid}~${(Date.now() + ms).toString(36)}`; return `d1.${Buffer.from(t).toString('base64url')}.${mac(t)}`; };
   const secret = uid => crypto.createHmac('sha256', key).update('dia-code|' + uid).digest('hex').slice(0, 32);   // старые ключи кодов из Supabase не действуют
   const code = (uid, off) => { const c = Buffer.alloc(8); c.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 1000 / STEP) + off)); const h = crypto.createHmac('sha1', secret(uid)).update(c).digest(), o = h[19] & 15; return String((h.readUInt32BE(o) & 0x7fffffff) % 1000000).padStart(6, '0'); };
-  const pinned = () => { try { return /^\s*masterKey:\s*'([\w-]{80,100})'/m.exec(fs.readFileSync(www + '/config.js', 'utf8'))?.[1] || ''; } catch { return ''; } };
+  // Пароль хранится только как отпечаток scrypt: s1$соль$отпечаток. Две проверки сразу, остальные ждут.
+  const scrypt = promisify(crypto.scrypt), SC = { N: 32768, r: 8, p: 3, maxmem: 80 << 20 }, sha = x => crypto.createHash('sha256').update(x).digest('hex'); let line = Promise.resolve();
+  const slow = (pw, salt) => { const x = line.then(() => scrypt(pw.normalize('NFC'), salt, 32, SC)); line = x.catch(() => {}); return x; };
+  const pwHash = async pw => { const salt = crypto.randomBytes(16); return `s1$${salt.toString('base64url')}$${(await slow(pw, salt)).toString('base64url')}`; };
+  const pwOk = async (pw, h) => { const [, a, b] = /^s1\$([\w-]+)\$([\w-]+)$/.exec(h || '') || [, 'AAAAAAAAAAAAAAAAAAAAAA', '']; const x = (await slow(pw.slice(0, 200), Buffer.from(a, 'base64url'))).toString('base64url'); return !!b && same(x, b); };
+  const dev = w => { if (w.role !== 'd') throw new Bad(403, 'Only the developer', 'signin'); };
+  const ASK = q => q`case when st = 'new' and at < now() - interval '15 minutes' then 'old' when st = 'ok' and until < now() then 'late' when st = 'ok' and tries >= 5 then 'many' else st end st, case when st = 'ok' then greatest(0, extract(epoch from until - now()))::int else 0 end "left"`;
+  const device = ua => { const u = String(ua || ''), f = l => (l.find(x => x[0].test(u)) || [, ''])[1]; return [f([[/iPad/, 'iPad'], [/iPhone/, 'iPhone'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Mac/, 'Mac'], [/Linux/, 'Linux']]), f([[/Edg/, 'Edge'], [/OPR/, 'Opera'], [/YaBrowser/, 'Яндекс Браузер'], [/SamsungBrowser/, 'Samsung Internet'], [/Firefox|FxiOS/, 'Firefox'], [/Chrome|CriOS/, 'Chrome'], [/Safari/, 'Safari']])].filter(Boolean).join(', ') || 'Устройство'; };
   const row = async (id, t = sql) => (await t`select data from public.dia where id = ${id}`)[0]?.data, person = async (uid, t) => { const u = await row('U/' + uid, t); return u && !u.del ? u : null; };
   const save = (t, n, d) => t`insert into public.dia(id, coll, data, u) values (${n + '/' + d.id}, ${n}, ${t.json(d)}, ${d.u}) on conflict (id) do update set data = excluded.data, u = excluded.u`;
   async function who(req) {
     const m = /^Bearer d1\.([\w-]+)\.([\w-]+)$/.exec(req.headers.get('authorization') || ''); if (!m) return { role: 'g' };
     const t = Buffer.from(m[1], 'base64url').toString(), [role, uid, exp] = t.split('~'); if (!same(mac(t), m[2]) || parseInt(exp, 36) < Date.now()) throw new Bad(401, 'Sign in again', 'signin');
+    if (role === 'm' || role === 'd') { const [s] = await sql`select ver from home.dia_staff where role = ${role === 'm' ? 'admin' : 'dev'}`; if (!s || String(s.ver) !== uid) throw new Bad(401, 'Sign in again', 'signin'); }
     if (role === 'c' && !(await person(uid))) throw new Bad(401, 'Sign in again', 'signin'); return { role, uid };
   }
   const now = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);   // день в Алматы
   // Что видит этот человек из одной строки. null: строки для него нет.
   function view(w, n, d) {
+    if (n === 'C' && d.id === 'mkey') return null;      // прежний ключ мастера больше не нужен и никому не выдаётся
     if (w.role === 'm') return n === 'U' && !d.del ? { ...d, sec: secret(d.id) } : d;
     if (OPEN.includes(n)) return d;
     const mine = w.role === 'c' && (n === 'U' ? d.id === w.uid : d.uid === w.uid), gone = { id: d.id, del: 1, u: d.u };
@@ -51,7 +61,7 @@ export function dia({ sql, key, www, Bad, reply, busy, peek, clear }) {
   // Гость и клиент: сервер сам собирает строку. Чужие поля, цены подписи и права клиент не задаёт.
   async function mine(t, w, n, d, ip) {
     const u = w.role === 'c' ? await person(w.uid, t) : null, old = await row(n + '/' + d.id, t), at = { id: d.id, u: Date.now() };
-    if (!u) return n === 'M' && !old && !d.uid && !busy('dm:' + ip, 10, 3600000) ? { ...at, uid: '', name: text(d.name, 100), ph: '', text: text(d.text, 2000), nw: 1 } : null;
+    if (!u) return w.role === 'g' && n === 'M' && !old && !d.uid && !busy('dm:' + ip, 10, 3600000) ? { ...at, uid: '', name: text(d.name, 100), ph: '', text: text(d.text, 2000), nw: 1 } : null;
     if (n === 'U') return old && d.id === u.id && ['ru', 'kk', 'en'].includes(d.lang) && old.lang !== d.lang ? { ...old, lang: d.lang, u: at.u } : null;
     if (old ? old.uid !== u.id || old.del : busy('dw:' + u.id, 120, 3600000)) return null;
     const me = { ...at, uid: u.id, name: u.name, ph: u.phone };
@@ -69,17 +79,18 @@ export function dia({ sql, key, www, Bad, reply, busy, peek, clear }) {
         const d = r?.data, n = r?.coll; if (!d || typeof d !== 'object' || Array.isArray(d) || !ID.test(String(d.id)) || r.id !== n + '/' + d.id || n === 'ping') continue;
         if (w.role !== 'm') { const x = await mine(t, w, n, d, ip); if (x) await save(t, n, x); continue; }
         if (!Number.isSafeInteger(d.u) || !(await t`select public.dia_ok(${r.id}, ${n}, ${t.json(d)}, ${d.u}) ok`)[0].ok) throw new Bad(400, 'Bad row');
-        const pin = pinned(); if (r.id === 'C/mkey' && pin && d.pub !== pin) throw new Bad(403, 'Master key does not match'); if (n === 'U') delete d.sec; await save(t, n, d);
+        if (r.id === 'C/mkey') continue; if (n === 'U') delete d.sec; delete d.sig; await save(t, n, d);
       }
     });
     return new Response(null, { status: 201, headers: { 'Access-Control-Allow-Origin': '*' } });
   }
   const M = s => { const [a, b] = String(s).split(':'); return +a * 60 + +b; }, phone = x => { const d = String(x || '').replace(/\D/g, ''); if (!/^7\d{10}$/.test(d)) throw new Bad(400, 'Bad phone', 'phone'); return d; };
-  const nonces = new Map();
   const RPC = {
     // Клиент просит код. Мастер видит просьбу в чате и сам отправляет код. Ответ одинаковый для нового и старого номера.
     async dia_ask(p, w, ip) {
-      const ph = phone(p.phone), name = text(p.name, 100).trim(), lang = ['ru', 'kk', 'en'].includes(p.lang) ? p.lang : 'ru'; if (!name) throw new Bad(400, 'No name', 'name');
+      const ph = phone(p.phone); if (busy('dn:' + ip, 60, 3600000)) throw new Bad(429, 'Too many attempts', 'wait');
+      if ((await sql`select 1 from home.dia_staff where phone = ${ph}`).length) return { staff: 1 }; if (p.probe) return { staff: 0 };
+      const name = text(p.name, 100).trim(), lang = ['ru', 'kk', 'en'].includes(p.lang) ? p.lang : 'ru'; if (!name) throw new Bad(400, 'No name', 'name');
       if (busy('da:' + ip, 30, 3600000)) throw new Bad(429, 'Too many attempts', 'wait'); if (busy('dp:' + ph, 1, 60000) || busy('dq:' + ph, 10, 3600000)) return { ok: 1 };
       await sql.begin(async t => {
         await t`select pg_advisory_xact_lock(hashtext('dia-u'))`;
@@ -94,15 +105,46 @@ export function dia({ sql, key, www, Bad, reply, busy, peek, clear }) {
       if (!u || !(same(code(u.id, 0), c) || same(code(u.id, -1), c))) { busy('df:' + ph, 6, 900000); throw new Bad(403, 'Wrong code', 'code'); }
       clear('df:' + ph); const { sec, ...me } = u; return { token: give('c', u.id, 400 * DAY), uid: u.id, u: me };
     },
-    async dia_nonce() { const n = crypto.randomBytes(24).toString('base64url'); if (nonces.size > 5000) nonces.clear(); nonces.set(n, Date.now() + 120000); return { nonce: n }; },
-    async dia_master(p, w, ip) {
-      if (busy('dk:' + ip, 60, 600000)) throw new Bad(429, 'Too many attempts', 'wait'); const end = nonces.get(p.nonce), pub = pinned() || (await row('C/mkey'))?.pub; nonces.delete(p.nonce);
-      let ok = false; try { const b = Buffer.from(String(pub), 'base64url'); ok = end > Date.now() && b.length === 65 && crypto.verify('sha256', Buffer.from('diamond-login|' + p.nonce), { key: crypto.createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: b.subarray(1, 33).toString('base64url'), y: b.subarray(33).toString('base64url') } }), dsaEncoding: 'ieee-p1363' }, Buffer.from(String(p.sig), 'base64')); } catch { ok = false; }
-      if (!ok) throw new Bad(403, 'Wrong master key', 'master'); return { token: give('m', '', 12 * 3600e3) };
+    // Вход админа и разработчика: номер и пароль. Пароль задаёт владелец на ноутбуке: sudo diamond parol
+    async dia_in(p, w, ip) {
+      const ph = phone(p.phone), pw = String(p.pass || ''); if (busy('si:' + ip, 8, 900000) || busy('sp:' + ph, 20, 900000)) throw new Bad(429, 'Too many attempts', 'wait');
+      const [s] = await sql`select role, hash, ver from home.dia_staff where phone = ${ph}`, good = await pwOk(pw, s?.hash); if (!s || !good) throw new Bad(403, 'Wrong password', 'pass');
+      clear('si:' + ip); clear('sp:' + ph); if (s.role === 'dev') return { role: 'd', token: give('d', s.ver, STAFF) };
+      const [d] = await sql`select phone from home.dia_staff where role = 'dev'`; if (!d) return { role: 'm', token: give('m', s.ver, STAFF), solo: 1 };   // разработчика ещё нет: хватает пароля
+      // Второй шаг: разработчик разрешает вход. Новый запрос закрывает прежние.
+      const id = crypto.randomBytes(9).toString('base64url'), k = crypto.randomBytes(24).toString('base64url');
+      await sql.begin(async t => { await t`update home.dia_ask set st = 'old', code = null where st in ('new', 'ok')`; await t`delete from home.dia_ask where at < now() - interval '30 days'`; await t`insert into home.dia_ask(id, key, device) values (${id}, ${sha(k)}, ${device(p.ua)})`; });
+      return { role: 'm', ask: id, key: k, wa: d.phone };
+    },
+    async dia_wait(p) { const [a] = await sql`select ${ASK(sql)} from home.dia_ask where id = ${String(p.ask)} and key = ${sha(String(p.key))}`; if (!a) throw new Bad(404, 'No request', 'old'); return a; },
+    // Код разработчика: 5 минут, один раз, 5 попыток.
+    async dia_code2(p, w, ip) {
+      if (busy('s2:' + ip, 30, 900000)) throw new Bad(429, 'Too many attempts', 'wait'); const id = String(p.ask), c = String(p.code || '').replace(/\D/g, '');
+      const r = await sql.begin(async t => {
+        const [a] = await t`select *, until > now() live from home.dia_ask where id = ${id} and key = ${sha(String(p.key))} for update`; if (!a || a.st !== 'ok') return a?.st === 'new' ? 'new' : 'old'; if (!a.live) return 'late'; if (a.tries >= 5) return 'many';
+        if (c.length === 6 && same(sha(id + ':' + c), a.code)) { await t`update home.dia_ask set st = 'used', code = null, used = now() where id = ${id}`; return 'yes'; }
+        await t`update home.dia_ask set tries = tries + 1 where id = ${id}`; return a.tries >= 4 ? 'many' : 'code';
+      });
+      if (r !== 'yes') throw new Bad(403, 'Code is not accepted', r); const [s] = await sql`select ver from home.dia_staff where role = 'admin'`; return { token: give('m', s.ver, STAFF) };
+    },
+    // Кабинет разработчика: только разрешение входа админа. Данных клиентов здесь нет.
+    async dia_asks(p, w) { dev(w); const [s] = await sql`select phone from home.dia_staff where role = 'admin'`; return { wa: s?.phone || '', list: await sql`select id, device, extract(epoch from at)::bigint::int at, ${ASK(sql)} from home.dia_ask where at > now() - interval '30 days' order by dia_ask.at desc limit 12` }; },
+    async dia_allow(p, w) {
+      dev(w); const id = String(p.ask), c = String(crypto.randomInt(1000000)).padStart(6, '0');
+      const [a] = await sql`update home.dia_ask set st = 'ok', code = ${sha(id + ':' + c)}, until = now() + interval '5 minutes', tries = 0 where id = ${id} and st in ('new', 'ok') and at > now() - interval '15 minutes' returning id`; if (!a) throw new Bad(409, 'Request is closed', 'old'); return { code: c };
+    },
+    async dia_deny(p, w) { dev(w); await sql`update home.dia_ask set st = 'no', code = null where id = ${String(p.ask)} and st in ('new', 'ok')`; return { ok: 1 }; },
+    async dia_kick(p, w) { dev(w); await sql`update home.dia_staff set ver = ver + 1 where role = 'admin'`; await sql`update home.dia_ask set st = 'old', code = null where st in ('new', 'ok')`; return { ok: 1 }; },
+    // Каждый меняет только свой пароль. Все прежние входы этой роли закрываются.
+    async dia_pass(p, w, ip) {
+      const role = { m: 'admin', d: 'dev' }[w.role]; if (!role) throw new Bad(401, 'Sign in again', 'signin'); if (busy('cp:' + role, 8, 900000)) throw new Bad(429, 'Too many attempts', 'wait');
+      const [s] = await sql`select phone, hash from home.dia_staff where role = ${role}`; if (!(await pwOk(String(p.old || ''), s?.hash))) throw new Bad(403, 'Wrong password', 'pass');
+      const n = String(p.pass || ''); if (n.length < 10 || n.length > 200 || !/\p{L}/u.test(n) || !/\d/.test(n) || n.includes(s.phone.slice(-7))) throw new Bad(400, 'Weak password', 'weak');
+      const [x] = await sql`update home.dia_staff set hash = ${await pwHash(n)}, ver = ver + 1, at = now() where role = ${role} returning ver`; clear('cp:' + role); return { token: give(w.role, x.ver, STAFF) };
     },
     // Запись: сервер сам проверяет график и занятое время. Два клиента не займут одно время.
     async dia_book(p, w) {
-      if (w.role === 'g') throw new Bad(401, 'Sign in again', 'signin'); const uid = w.role === 'm' ? String(p.uid || '') : w.uid, k = String(p.date), t0 = String(p.time), n = num(p.dur);
+      if (w.role === 'g' || w.role === 'd') throw new Bad(401, 'Sign in again', 'signin'); const uid = w.role === 'm' ? String(p.uid || '') : w.uid, k = String(p.date), t0 = String(p.time), n = num(p.dur);
       if (!/^\d{4}-\d\d-\d\d$/.test(k) || !/^\d\d:\d\d$/.test(t0) || !Number.isInteger(n) || n < 5 || n > 600 || k < now() || k > new Date(Date.now() + 62 * DAY).toISOString().slice(0, 10) || busy('db:' + uid, 12, 3600000)) throw new Bad(400, 'Bad booking', 'book');
       return sql.begin(async t => {
         await t`select pg_advisory_xact_lock(hashtext('dia-b'))`; const u = await person(uid, t); if (!u) throw new Bad(401, 'Sign in again', 'signin');

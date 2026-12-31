@@ -23,3 +23,11 @@ drop policy if exists dia_read on public.dia; drop policy if exists dia_ins on p
 revoke all on public.dia from public, anon, authenticated;
 revoke execute on function public.dia_ok(text, text, jsonb, bigint) from public;
 create index if not exists dia_phone_idx on public.dia((data->>'phone')) where coll = 'U';
+
+-- Админ и разработчик. Эта таблица лежит отдельно от записей: перенос из Supabase не меняет пароли.
+create table if not exists home.dia_staff (role text primary key check (role in ('admin', 'dev')), phone text not null unique check (phone ~ '^7[0-9]{10}$'), hash text not null, ver int not null default 1, at timestamptz not null default now());
+-- Просьбы админа о входе. Код лежит только отпечатком, живёт 5 минут и действует один раз.
+create table if not exists home.dia_ask (id text primary key, key text not null, device text not null default '', at timestamptz not null default now(),
+  st text not null default 'new' check (st in ('new', 'ok', 'no', 'used', 'old')), code text, until timestamptz, tries int not null default 0, used timestamptz);
+drop trigger if exists dia_ask_t on home.dia_ask;
+create trigger dia_ask_t after insert or update on home.dia_ask for each statement execute function public.dia_tell();
