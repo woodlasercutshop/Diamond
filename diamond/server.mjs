@@ -240,9 +240,9 @@ function clock(x, i, end, zoned) {
   const year = digits(x, i, 4);
   if (year < 1e3 || x[i + 4] !== 45 || x[i + 7] !== 45)
     return NaN;
-  const month = digits(x, i + 5, 2), day = digits(x, i + 8, 2);
+  const month = digits(x, i + 5, 2), day2 = digits(x, i + 8, 2);
   if (end - i === 10)
-    return zoned || month < 1 || day < 1 ? NaN : Date.UTC(year, month - 1, day);
+    return zoned || month < 1 || day2 < 1 ? NaN : Date.UTC(year, month - 1, day2);
   if (x[i + 10] !== 32 || x[i + 13] !== 58 || x[i + 16] !== 58)
     return NaN;
   const hour = digits(x, i + 11, 2), minute = digits(x, i + 14, 2), second = digits(x, i + 17, 2);
@@ -266,9 +266,9 @@ function clock(x, i, end, zoned) {
     sign === 45 && (offset = -offset);
     at = end;
   }
-  if (at !== end || month < 1 || day < 1 || hour < 0 || minute < 0 || second < 0)
+  if (at !== end || month < 1 || day2 < 1 || hour < 0 || minute < 0 || second < 0)
     return NaN;
-  return Date.UTC(year, month - 1, day, hour, minute, second, ms) - offset * 6e4;
+  return Date.UTC(year, month - 1, day2, hour, minute, second, ms) - offset * 6e4;
 }
 function timestamptz(x, i, end) {
   const t2 = clock(x, i, end, true);
@@ -533,13 +533,13 @@ var toCamel = (x) => {
   let idx = x.indexOf("_", 1);
   if (idx === -1)
     return x;
-  let str = "", start2 = 0;
+  let str2 = "", start2 = 0;
   while (idx !== -1 && idx < x.length - 1) {
-    str += x.slice(start2, idx) + x[idx + 1].toUpperCase();
+    str2 += x.slice(start2, idx) + x[idx + 1].toUpperCase();
     start2 = idx + 2;
     idx = x.indexOf("_", start2);
   }
-  return str + x.slice(start2);
+  return str2 + x.slice(start2);
 };
 var toPascal = (x) => {
   if (!x)
@@ -548,13 +548,13 @@ var toPascal = (x) => {
   let idx = x.indexOf("_", 1);
   if (idx === -1)
     return first + x.slice(1);
-  let str = first, start2 = 1;
+  let str2 = first, start2 = 1;
   while (idx !== -1 && idx < x.length - 1) {
-    str += x.slice(start2, idx) + x[idx + 1].toUpperCase();
+    str2 += x.slice(start2, idx) + x[idx + 1].toUpperCase();
     start2 = idx + 2;
     idx = x.indexOf("_", start2);
   }
-  return str + x.slice(start2);
+  return str2 + x.slice(start2);
 };
 var toKebab = (x) => x.replace(/_/g, "-");
 var fromCamel = (x) => x.replace(/([A-Z])/g, "_$1").toLowerCase();
@@ -5195,7 +5195,7 @@ function Listen(options) {
       fetch_types: false,
       types: {},
       no_subscribe: true,
-      onclose(id2, error2) {
+      onclose(id3, error2) {
         open2 = false;
         if (closing)
           return;
@@ -5665,11 +5665,83 @@ var close2 = () => {
 // ../build/src/dia.mjs
 import crypto3 from "node:crypto";
 import { promisify } from "node:util";
+
+// ../build/src/site.mjs
+var LANGS = ["ru", "kk", "en"];
+var HEX = /^#[0-9a-fA-F]{6}$/;
+var DAY = /^\d{4}-\d\d-\d\d$/;
+var URL_ = /^https:\/\/[^\s"'<>\\`]{3,400}$/;
+var PIC = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]{20,}$/;
+var ACTS = ["", "bot", "svc", "shop", "mp", "gal", "rev", "contact", "me", "about", "help", "wa", "tel", "kaspi", "share", "url"];
+var SECTIONS = ["hero", "promo", "ads", "btn", "svc", "shop", "works", "rev", "bonus", "mp", "contacts", "b1", "b2", "b3", "b4", "b5", "b6"];
+var HOLIDAYS = ["newyear", "valentine", "women", "nauryz", "unity", "victory", "father", "capital", "republic", "independence", "ait", "own"];
+var MENU = ["svc", "mp", "shop", "gal", "rev", "me", "about", "contact", "help"];
+var FX = ["", "snow", "petals", "tulips", "hearts", "stars", "confetti", "leaves", "gold"];
+var str = (x, n) => typeof x === "string" ? x.replace(/[\u0000-\u0009\u000b-\u001f\u007f\u2028\u2029]/g, "").trim().slice(0, n) : "";
+var obj = (x) => x && typeof x === "object" && !Array.isArray(x) ? x : {};
+var arr = (x, n) => Array.isArray(x) ? x.slice(0, n) : [];
+var T = (x, n) => {
+  const o = {};
+  for (const l of LANGS) {
+    const v = str(obj(x)[l], n);
+    if (v) o[l] = v;
+  }
+  return o;
+};
+var one2 = (x, l, d2 = "") => l.includes(x) ? x : d2;
+var bit = (x) => x ? 1 : 0;
+var hex = (x) => HEX.test(x) ? x.toLowerCase() : "";
+var day = (x) => typeof x === "string" && DAY.test(x) && !isNaN(Date.parse(x)) ? x : "";
+var int = (x, a, b, d2) => typeof x === "number" && isFinite(x) ? Math.min(b, Math.max(a, Math.round(x))) : d2;
+var pic = (x) => typeof x === "string" && x.length < 7e5 && PIC.test(x) ? x : "";
+var act = (o) => {
+  const a = one2(o.act, ACTS), u = typeof o.url === "string" && URL_.test(o.url.trim()) ? o.url.trim() : "";
+  return a === "url" ? u ? { act: a, url: u } : { act: "" } : { act: a };
+};
+var id = (x, i) => typeof x === "string" && /^[a-z0-9]{1,16}$/.test(x) ? x : "n" + i;
+var span = (o) => ({ from: day(o.from), to: day(o.to) });
+function cleanSite(x) {
+  x = obj(x);
+  const th = obj(x.th), hol = obj(x.hol), own3 = obj(hol.own), hero = obj(x.hero), menu = obj(x.menu), bar = obj(x.bar), shop = obj(x.shop), seen = /* @__PURE__ */ new Set();
+  const o = {
+    id: "main",
+    th: { a: hex(th.a), h1: hex(th.h1), h2: hex(th.h2), bg: hex(th.bg), pal: str(th.pal, 12).replace(/[^a-z]/g, ""), mode: one2(th.mode, ["", "light", "dark"]), font: one2(th.font, ["", "modern", "strict", "soft"]), r: int(th.r, 0, 28, 16), pat: th.pat === 0 ? 0 : 1, sz: int(th.sz, 90, 130, 100) },
+    hol: { m: one2(hol.m, ["auto", "off", ...HOLIDAYS], "auto"), fx: hol.fx === 0 ? 0 : 1, lamp: hol.lamp === 0 ? 0 : 1, off: arr(hol.off, 20).filter((k) => HOLIDAYS.includes(k)), txt: {}, own: { n: T(own3.n, 60), h: T(own3.h, 90), p: T(own3.p, 240), ...span(own3), fx: one2(own3.fx, FX), c1: hex(own3.c1), c2: hex(own3.c2), ic: str(own3.ic, 8) } },
+    brand: str(x.brand, 24),
+    hero: { h: T(hero.h, 80), p: T(hero.p, 300), bt: T(hero.bt, 40), ...act(hero), im: pic(hero.im) },
+    sec: arr(x.sec, 40).filter((s) => Array.isArray(s) && SECTIONS.includes(s[0]) && !seen.has(s[0]) && seen.add(s[0])).map((s) => [s[0], bit(s[1])]),
+    tit: {},
+    name: {},
+    hide: arr(menu.hide || x.hide, 20).filter((k) => MENU.includes(k)),
+    blk: arr(x.blk, 6).map(obj).filter((b) => /^b[1-6]$/.test(b.id)).map((b) => ({ id: b.id, h: T(b.h, 80), p: T(b.p, 1200), im: pic(b.im), bt: T(b.bt, 40), ...act(b) })),
+    btn: arr(x.btn, 8).map(obj).map((b, i) => ({ id: id(b.id, i), on: bit(b.on), t: T(b.t, 40), ic: str(b.ic, 8), st: one2(b.st, ["gold", "line"], "gold"), ...act(b) })),
+    bar: { on: bit(bar.on), t: T(bar.t, 200), ...span(bar), ...act(bar) },
+    prm: arr(x.prm, 12).map(obj).map((p2, i) => ({ id: id(p2.id, i), on: bit(p2.on), h: T(p2.h, 80), p: T(p2.p, 400), im: pic(p2.im), pct: int(p2.pct, 0, 60, 0), sc: one2(p2.sc, ["none", "shop", "svc", "all"], "none"), bt: T(p2.bt, 40), ...span(p2), ...act(p2) })),
+    ads: arr(x.ads, 12).map(obj).map((p2, i) => ({ id: id(p2.id, i), on: bit(p2.on), h: T(p2.h, 80), p: T(p2.p, 300), im: pic(p2.im), pl: one2(p2.pl, ["home", "shop", "both"], "home"), bt: T(p2.bt, 40), ...span(p2), ...act(p2) })),
+    shop: { h: T(shop.h, 60), p: T(shop.p, 300), v: one2(shop.v, ["list", "grid"], "list"), kaspi: shop.kaspi === 0 ? 0 : 1, wa: shop.wa === 0 ? 0 : 1, app: shop.app === 0 ? 0 : 1, srt: one2(shop.srt, ["", "new", "cheap", "dear", "sale"]) }
+  };
+  for (const k of SECTIONS) {
+    const t2 = T(obj(x.tit)[k], 60);
+    if (Object.keys(t2).length) o.tit[k] = t2;
+  }
+  for (const k of [...MENU, "home", "bot"]) {
+    const t2 = T(obj(x.name)[k], 28);
+    if (Object.keys(t2).length) o.name[k] = t2;
+  }
+  for (const k of HOLIDAYS) {
+    const t2 = obj(obj(hol.txt)[k]), h = T(t2.h, 90), p2 = T(t2.p, 240);
+    if (Object.keys(h).length || Object.keys(p2).length) o.hol.txt[k] = { h, p: p2 };
+  }
+  return o;
+}
+var promoPct = (s, sc, today) => Math.max(0, ...(s?.prm || []).filter((p2) => p2.on && p2.pct && (p2.sc === sc || p2.sc === "all") && (!p2.from || p2.from <= today) && (!p2.to || p2.to >= today)).map((p2) => p2.pct));
+
+// ../build/src/dia.mjs
 var OPEN = ["C", "S", "V", "P", "MP", "GL", "GH"];
 var ID = /^[A-Za-z0-9_.-]{1,64}$/;
-var DAY = 864e5;
+var DAY2 = 864e5;
 var STEP = 180;
-var STAFF = 30 * DAY;
+var STAFF = 30 * DAY2;
 function dia({ sql: sql2, key: key2, www, Bad: Bad2, reply: reply2, busy: busy2, peek: peek2, clear }) {
   const mac = (x) => crypto3.createHmac("sha256", key2).update("dia|" + x).digest("base64url"), same2 = (a, b) => {
     const x = Buffer.from(String(a)), y = Buffer.from(String(b));
@@ -5711,7 +5783,7 @@ function dia({ sql: sql2, key: key2, www, Bad: Bad2, reply: reply2, busy: busy2,
     const u = String(ua || ""), f2 = (l) => (l.find((x) => x[0].test(u)) || [, ""])[1];
     return [f2([[/iPad/, "iPad"], [/iPhone/, "iPhone"], [/Android/, "Android"], [/Windows/, "Windows"], [/Mac/, "Mac"], [/Linux/, "Linux"]]), f2([[/Edg/, "Edge"], [/OPR/, "Opera"], [/YaBrowser/, "Яндекс Браузер"], [/SamsungBrowser/, "Samsung Internet"], [/Firefox|FxiOS/, "Firefox"], [/Chrome|CriOS/, "Chrome"], [/Safari/, "Safari"]])].filter(Boolean).join(", ") || "Устройство";
   };
-  const row = async (id2, t2 = sql2) => (await t2`select data from public.dia where id = ${id2}`)[0]?.data, person = async (uid, t2) => {
+  const row = async (id3, t2 = sql2) => (await t2`select data from public.dia where id = ${id3}`)[0]?.data, person = async (uid, t2) => {
     const u = await row("U/" + uid, t2);
     return u && !u.del ? u : null;
   };
@@ -5756,13 +5828,26 @@ function dia({ sql: sql2, key: key2, www, Bad: Bad2, reply: reply2, busy: busy2,
   })().finally(() => {
     run2 = null;
   });
+  const siteU = async () => +(await sql2`select u from home.dia_site where id = 'main'`)[0]?.u || 0;
+  async function saveSite(t2, x) {
+    const d2 = cleanSite(x);
+    if (Buffer.byteLength(JSON.stringify(d2)) > 4 << 20) throw new Bad2(413, "Too many pictures", "big");
+    await t2`select pg_advisory_xact_lock(hashtext('dia-s'))`;
+    const [c2] = await t2`select u from home.dia_site where id = 'main'`;
+    d2.u = Math.max(Date.now(), +(c2?.u || 0) + 1);
+    await t2`insert into home.dia_site(id, data, u) values ('main', ${t2.json(d2)}, ${d2.u}) on conflict (id) do update set data = excluded.data, u = excluded.u`;
+    await t2`insert into home.dia_site_log(u, data) values (${d2.u}, ${t2.json(d2)})`;
+    await t2`delete from home.dia_site_log where u not in (select u from home.dia_site_log order by u desc limit 20)`;
+    return d2;
+  }
   async function read2(req, q, w) {
     const sel = q.get("select") || "", f2 = q.get("id");
     if (sel === "id" || sel === "id,u") {
       if (run2) await run2;
       await fresh();
       const l = [...IDX.values()];
-      const o2 = l.filter((r) => view2(w, r.coll, r.d)).map((r) => ({ id: r.id, u: r.u }));
+      const o2 = l.filter((r) => view2(w, r.coll, r.d)).map((r) => ({ id: r.id, u: r.u })), su = await siteU();
+      if (su) o2.push({ id: "D/main", u: su });
       return reply2(q.get("limit") === "1" ? o2.slice(0, 1) : o2);
     }
     if (sel !== "*" || !f2 || !/^in\.\(/.test(f2)) throw new Bad2(400, "Unknown request");
@@ -5771,24 +5856,31 @@ function dia({ sql: sql2, key: key2, www, Bad: Bad2, reply: reply2, busy: busy2,
       const d2 = view2(w, r.coll, r.data);
       if (d2) o.push({ id: r.id, coll: r.coll, data: d2, u: +r.u });
     }
+    if (ids2.includes("D/main")) for (const r of await sql2`select data, u from home.dia_site where id = 'main'`) o.push({ id: "D/main", coll: "D", data: r.data, u: +r.u });
     return reply2(o);
   }
-  const text3 = (x, n) => typeof x === "string" ? x.slice(0, n) : "", pic = (x) => typeof x === "string" && x.length < 15e5 && /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]{20,}$/.test(x) ? x : "", num = (x) => typeof x === "number" && isFinite(x) ? x : 0;
+  const text3 = (x, n) => typeof x === "string" ? x.slice(0, n) : "", pic2 = (x) => typeof x === "string" && x.length < 15e5 && /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]{20,}$/.test(x) ? x : "", num = (x) => typeof x === "number" && isFinite(x) ? x : 0;
   async function mine(t2, w, n, d2, ip) {
     const u = w.role === "c" ? await person(w.uid, t2) : null, old = await row(n + "/" + d2.id, t2), at = { id: d2.id, u: Date.now() };
     if (!u) return w.role === "g" && n === "M" && !old && !d2.uid && !busy2("dm:" + ip, 10, 36e5) ? { ...at, uid: "", name: text3(d2.name, 100), ph: "", text: text3(d2.text, 2e3), nw: 1 } : null;
     if (n === "U") return old && d2.id === u.id && ["ru", "kk", "en"].includes(d2.lang) && old.lang !== d2.lang ? { ...old, lang: d2.lang, u: at.u } : null;
     if (old ? old.uid !== u.id || old.del : busy2("dw:" + u.id, 120, 36e5)) return null;
     const me = { ...at, uid: u.id, name: u.name, ph: u.phone };
-    if (n === "M") return old ? null : { ...me, text: text3(d2.text, 4e3), img: pic(d2.img), from: "c", nw: 1 };
+    if (n === "M") return old ? null : { ...me, text: text3(d2.text, 4e3), img: pic2(d2.img), from: "c", nw: 1 };
     if (n === "O") {
       if (old) return d2.st === "x" && (old.st || "new") === "new" ? { ...old, st: "x", nw: 0, ad: at.u, u: at.u } : null;
-      const it = (Array.isArray(d2.it) ? d2.it : []).slice(0, 50).map((i) => ({ n: text3(i?.n, 200), q: num(i?.q), p: num(i?.p) }));
+      const [site] = await t2`select data from home.dia_site where id = 'main'`, cf = await row("C/main", t2) || {}, vis = +(await t2`select count(*) n from public.dia where coll = 'B' and data->>'uid' = ${u.id} and data->>'st' = 'done' and data->'del' is null`)[0].n;
+      const extra = promoPct(site?.data, "shop", now2()), loy = vis >= (cf.after ?? 5) ? num(cf.pct ?? 10) : 0, it = [];
+      for (const i of (Array.isArray(d2.it) ? d2.it : []).slice(0, 50)) {
+        const q = Math.min(99, Math.max(1, Math.round(num(i?.q)) || 1)), P2 = typeof i?.id === "string" ? await row("P/" + i.id, t2) : null;
+        if (P2?.del) continue;
+        it.push(P2 ? { n: text3(P2.n, 200), q, p: Math.round(num(P2.p) * (1 - Math.min(60, Math.max(num(P2.d), extra) + loy) / 100)) } : { n: text3(i?.n, 200), q, p: Math.max(0, num(i?.p)) });
+      }
       return it.length ? { ...me, it, tot: it.reduce((a, x) => a + x.q * x.p, 0), st: "new", nw: 1 } : null;
     }
     if (n === "R") {
       if (old) return d2.del ? { ...old, del: 1, u: at.u } : old.img && !d2.img ? { ...old, img: "", u: at.u } : null;
-      return { ...at, uid: u.id, name: u.name, stars: Math.min(5, Math.max(1, Math.round(num(d2.stars)) || 5)), text: text3(d2.text, 4e3), img: pic(d2.img), ok: d2.ok ? 1 : 0, pub: 0, nw: 1 };
+      return { ...at, uid: u.id, name: u.name, stars: Math.min(5, Math.max(1, Math.round(num(d2.stars)) || 5)), text: text3(d2.text, 4e3), img: pic2(d2.img), ok: d2.ok ? 1 : 0, pub: 0, nw: 1 };
     }
     return null;
   }
@@ -5802,6 +5894,10 @@ function dia({ sql: sql2, key: key2, www, Bad: Bad2, reply: reply2, busy: busy2,
         if (w.role !== "m") {
           const x = await mine(t2, w, n, d2, ip);
           if (x) await save(t2, n, x);
+          continue;
+        }
+        if (r.id === "D/main") {
+          await saveSite(t2, d2);
           continue;
         }
         if (!Number.isSafeInteger(d2.u) || !(await t2`select public.dia_ok(${r.id}, ${n}, ${t2.json(d2)}, ${d2.u}) ok`)[0].ok) throw new Bad2(400, "Bad row");
@@ -5854,7 +5950,7 @@ function dia({ sql: sql2, key: key2, www, Bad: Bad2, reply: reply2, busy: busy2,
       }
       clear("df:" + ph);
       const { sec, ...me } = u;
-      return { token: give2("c", u.id, 400 * DAY), uid: u.id, u: me };
+      return { token: give2("c", u.id, 400 * DAY2), uid: u.id, u: me };
     },
     // Вход админа и разработчика: номер и пароль. Пароль задаёт владелец на ноутбуке: sudo diamond parol
     async dia_in(p2, w, ip) {
@@ -5867,13 +5963,13 @@ function dia({ sql: sql2, key: key2, www, Bad: Bad2, reply: reply2, busy: busy2,
       if (s.role === "dev") return { role: "d", token: give2("d", s.ver, STAFF) };
       const [d2] = await sql2`select phone from home.dia_staff where role = 'dev'`;
       if (!d2) return { role: "m", token: give2("m", s.ver, STAFF), solo: 1 };
-      const id2 = crypto3.randomBytes(9).toString("base64url"), k = crypto3.randomBytes(24).toString("base64url");
+      const id3 = crypto3.randomBytes(9).toString("base64url"), k = crypto3.randomBytes(24).toString("base64url");
       await sql2.begin(async (t2) => {
         await t2`update home.dia_ask set st = 'old', code = null where st in ('new', 'ok')`;
         await t2`delete from home.dia_ask where at < now() - interval '30 days'`;
-        await t2`insert into home.dia_ask(id, key, device) values (${id2}, ${sha2(k)}, ${device(p2.ua)})`;
+        await t2`insert into home.dia_ask(id, key, device) values (${id3}, ${sha2(k)}, ${device(p2.ua)})`;
       });
-      return { role: "m", ask: id2, key: k, wa: d2.phone };
+      return { role: "m", ask: id3, key: k, wa: d2.phone };
     },
     async dia_wait(p2) {
       const [a] = await sql2`select ${ASK(sql2)} from home.dia_ask where id = ${String(p2.ask)} and key = ${sha2(String(p2.key))}`;
@@ -5883,22 +5979,34 @@ function dia({ sql: sql2, key: key2, www, Bad: Bad2, reply: reply2, busy: busy2,
     // Код разработчика: 5 минут, один раз, 5 попыток.
     async dia_code2(p2, w, ip) {
       if (busy2("s2:" + ip, 30, 9e5)) throw new Bad2(429, "Too many attempts", "wait");
-      const id2 = String(p2.ask), c2 = String(p2.code || "").replace(/\D/g, "");
+      const id3 = String(p2.ask), c2 = String(p2.code || "").replace(/\D/g, "");
       const r = await sql2.begin(async (t2) => {
-        const [a] = await t2`select *, until > now() live from home.dia_ask where id = ${id2} and key = ${sha2(String(p2.key))} for update`;
+        const [a] = await t2`select *, until > now() live from home.dia_ask where id = ${id3} and key = ${sha2(String(p2.key))} for update`;
         if (!a || a.st !== "ok") return a?.st === "new" ? "new" : "old";
         if (!a.live) return "late";
         if (a.tries >= 5) return "many";
-        if (c2.length === 6 && same2(sha2(id2 + ":" + c2), a.code)) {
-          await t2`update home.dia_ask set st = 'used', code = null, used = now() where id = ${id2}`;
+        if (c2.length === 6 && same2(sha2(id3 + ":" + c2), a.code)) {
+          await t2`update home.dia_ask set st = 'used', code = null, used = now() where id = ${id3}`;
           return "yes";
         }
-        await t2`update home.dia_ask set tries = tries + 1 where id = ${id2}`;
+        await t2`update home.dia_ask set tries = tries + 1 where id = ${id3}`;
         return a.tries >= 4 ? "many" : "code";
       });
       if (r !== "yes") throw new Bad2(403, "Code is not accepted", r);
       const [s] = await sql2`select ver from home.dia_staff where role = 'admin'`;
       return { token: give2("m", s.ver, STAFF) };
+    },
+    // Редактор: публикация, прежние версии и возврат. Только админ.
+    async dia_site(p2, w) {
+      if (w.role !== "m") throw new Bad2(401, "Sign in again", "signin");
+      const u = await siteU();
+      if (!p2.force && u !== (+p2.base || 0)) throw new Bad2(409, "Another version is published", "other");
+      const d2 = await sql2.begin((t2) => saveSite(t2, p2.data));
+      return { data: d2 };
+    },
+    async dia_sites(p2, w) {
+      if (w.role !== "m") throw new Bad2(401, "Sign in again", "signin");
+      return p2.u ? (await sql2`select data from home.dia_site_log where u = ${+p2.u || 0}`)[0]?.data || null : (await sql2`select u from home.dia_site_log order by u desc`).map((r) => +r.u);
     },
     // Кабинет разработчика: только разрешение входа админа. Данных клиентов здесь нет.
     async dia_asks(p2, w) {
@@ -5908,8 +6016,8 @@ function dia({ sql: sql2, key: key2, www, Bad: Bad2, reply: reply2, busy: busy2,
     },
     async dia_allow(p2, w) {
       dev(w);
-      const id2 = String(p2.ask), c2 = String(crypto3.randomInt(1e6)).padStart(6, "0");
-      const [a] = await sql2`update home.dia_ask set st = 'ok', code = ${sha2(id2 + ":" + c2)}, until = now() + interval '5 minutes', tries = 0 where id = ${id2} and st in ('new', 'ok') and at > now() - interval '15 minutes' returning id`;
+      const id3 = String(p2.ask), c2 = String(crypto3.randomInt(1e6)).padStart(6, "0");
+      const [a] = await sql2`update home.dia_ask set st = 'ok', code = ${sha2(id3 + ":" + c2)}, until = now() + interval '5 minutes', tries = 0 where id = ${id3} and st in ('new', 'ok') and at > now() - interval '15 minutes' returning id`;
       if (!a) throw new Bad2(409, "Request is closed", "old");
       return { code: c2 };
     },
@@ -5941,7 +6049,7 @@ function dia({ sql: sql2, key: key2, www, Bad: Bad2, reply: reply2, busy: busy2,
     async dia_book(p2, w) {
       if (w.role === "g" || w.role === "d") throw new Bad2(401, "Sign in again", "signin");
       const uid = w.role === "m" ? String(p2.uid || "") : w.uid, k = String(p2.date), t0 = String(p2.time), n = num(p2.dur);
-      if (!/^\d{4}-\d\d-\d\d$/.test(k) || !/^\d\d:\d\d$/.test(t0) || !Number.isInteger(n) || n < 5 || n > 600 || k < now2() || k > new Date(Date.now() + 62 * DAY).toISOString().slice(0, 10) || busy2("db:" + uid, 12, 36e5)) throw new Bad2(400, "Bad booking", "book");
+      if (!/^\d{4}-\d\d-\d\d$/.test(k) || !/^\d\d:\d\d$/.test(t0) || !Number.isInteger(n) || n < 5 || n > 600 || k < now2() || k > new Date(Date.now() + 62 * DAY2).toISOString().slice(0, 10) || busy2("db:" + uid, 12, 36e5)) throw new Bad2(400, "Bad booking", "book");
       return sql2.begin(async (t2) => {
         await t2`select pg_advisory_xact_lock(hashtext('dia-b'))`;
         const u = await person(uid, t2);
@@ -6043,19 +6151,19 @@ var as = (w, f2) => sql.begin(async (t2) => {
   return f2(t2);
 });
 var R2;
-var T = /* @__PURE__ */ new Map();
+var T2 = /* @__PURE__ */ new Map();
 var F = /* @__PURE__ */ new Map();
-var id = (x) => '"' + String(x).replace(/"/g, '""') + '"';
+var id2 = (x) => '"' + String(x).replace(/"/g, '""') + '"';
 async function catalog() {
-  T.clear();
+  T2.clear();
   F.clear();
   R2 = await relations(sql);
-  for (const r of await sql`select c.relname t, array_agg(a.attname::text) c from pg_class c join pg_attribute a on a.attrelid = c.oid where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped group by 1`) T.set(r.t, new Set(r.c));
+  for (const r of await sql`select c.relname t, array_agg(a.attname::text) c from pg_class c join pg_attribute a on a.attrelid = c.oid where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped group by 1`) T2.set(r.t, new Set(r.c));
   for (const r of await sql`select p.proname n, coalesce(p.proargnames, '{}') a, array(select format_type(x, null) from unnest(p.proargtypes) with ordinality q(x, i) order by i) t, p.prorettype = 'void'::regtype v from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prorettype <> 'trigger'::regtype`) F.set(r.n, { args: r.t.map((t2, i) => [r.a[i], t2]), void: r.v });
 }
 var col = (t2, c2) => {
-  if (!T.get(t2).has(c2)) throw new Bad(400, `column ${t2}.${c2} does not exist`, "42703");
-  return id(c2);
+  if (!T2.get(t2).has(c2)) throw new Bad(400, `column ${t2}.${c2} does not exist`, "42703");
+  return id2(c2);
 };
 var OPS = { eq: "=", neq: "<>", gt: ">", gte: ">=", lt: "<", lte: "<=" };
 function cond(t2, c2, x, arg, a = "") {
@@ -6070,7 +6178,7 @@ function cond(t2, c2, x, arg, a = "") {
     const l = list(v.replace(/^\(|\)$/g, ""));
     s = l.length ? `${k}::text in (${l.map(arg).join(",")})` : "false";
   } else if (op === "like" || op === "ilike") s = `${k}::text ${op} ${arg(v.replace(/\*/g, "%"))}`;
-  else s = `${k} ${OPS[op]} (json_populate_record(null::public.${id(t2)}, json_build_object('${c2.replace(/'/g, "''")}', ${arg(v)}))).${id(c2)}`;
+  else s = `${k} ${OPS[op]} (json_populate_record(null::public.${id2(t2)}, json_build_object('${c2.replace(/'/g, "''")}', ${arg(v)}))).${id2(c2)}`;
   return no ? `not (${s})` : s;
 }
 function list(s) {
@@ -6127,7 +6235,7 @@ function orlist(v) {
   return o;
 }
 var LIM = 1e3;
-function one2(req, text3, st) {
+function one3(req, text3, st) {
   if (!/vnd\.pgrst\.object/.test(req.headers.get("accept") || "")) return raw(text3, st);
   const l = JSON.parse(text3);
   if (l.length !== 1) throw new Bad(406, "JSON object requested, multiple (or no) rows returned", "PGRST116");
@@ -6140,7 +6248,7 @@ async function deep(req, name, q, w) {
   }, bad = (x2) => new Bad(400, x2, "PGRST100"), skip2 = ["select", "order", "limit", "offset", "on_conflict", "columns"];
   const fs4 = [...q].filter(([k]) => !skip2.includes(k));
   if (fs4.some(([k]) => !/^\w+(\.\w+)*$/.test(k) || k === "or" || k === "and")) throw bad("failed to parse filter");
-  const x = build2({ T, R: R2, id, col, cond, arg, bad }, name, parse3((q.get("select") || "*").replace(/\s+/g, ""), bad), fs4), from = `from public.${id(name)} t${x.where}`;
+  const x = build2({ T: T2, R: R2, id: id2, col, cond, arg, bad }, name, parse3((q.get("select") || "*").replace(/\s+/g, ""), bad), fs4), from = `from public.${id2(name)} t${x.where}`;
   const n = (k) => {
     const v = q.get(k);
     if (v === null) return null;
@@ -6156,7 +6264,7 @@ async function deep(req, name, q, w) {
     req.method === "HEAD" ? [{ r: "[]" }] : await t2.unsafe(`select coalesce(json_agg(x.j), '[]')::text r from (select ${x.json} j ${from}${ord.length ? " order by " + ord.join(", ") : ""} limit ${Math.min(n("limit") ?? LIM, LIM)} offset ${n("offset") ?? 0}) x`, A),
     count ? +(await t2.unsafe(`select count(*) n from (select ${x.json} j ${from}) x`, A))[0].n : null
   ]);
-  const o = one2(req, rows[0].r, 200);
+  const o = one3(req, rows[0].r, 200);
   if (count) o.headers.set("Content-Range", `*/${all}`);
   return o;
 }
@@ -6167,21 +6275,21 @@ async function rest(req, url, w) {
     if (!f2 || m !== "POST") throw new Bad(404, `Could not find the function public.${name.slice(4)}`, "PGRST202");
     const p2 = JSON.parse(await req.text() || "{}"), keys2 = Object.keys(p2);
     if (keys2.some((k) => !f2.args.some((a) => a[0] === k))) throw new Bad(404, `Could not find the function public.${name.slice(4)}(${keys2})`, "PGRST202");
-    const use = f2.args.filter((a) => keys2.includes(a[0])), call2 = `public.${id(name.slice(4))}(${use.map((a) => `${id(a[0])} := x.${id(a[0])}`).join(", ")})`;
-    const src = use.length ? `from json_to_record($1::text::json) x(${use.map((a) => `${id(a[0])} ${a[1]}`).join(", ")})` : "";
+    const use = f2.args.filter((a) => keys2.includes(a[0])), call2 = `public.${id2(name.slice(4))}(${use.map((a) => `${id2(a[0])} := x.${id2(a[0])}`).join(", ")})`;
+    const src = use.length ? `from json_to_record($1::text::json) x(${use.map((a) => `${id2(a[0])} ${a[1]}`).join(", ")})` : "";
     const r = await as(w, (t2) => t2.unsafe(f2.void ? `select ${call2}::text r ${src}` : `select to_json(${call2})::text r ${src}`, use.length ? [JSON.stringify(p2)] : []));
     return f2.void ? new Response(null, { status: 204, headers: CORS }) : raw(r[0].r ?? "null");
   }
-  if (!T.has(name)) throw new Bad(404, `Could not find the table 'public.${name}'`, "PGRST205");
+  if (!T2.has(name)) throw new Bad(404, `Could not find the table 'public.${name}'`, "PGRST205");
   if (IS.market && (m === "GET" || m === "HEAD")) return deep(req, name, q, w);
-  const tab = `public.${id(name)}`, A = [], arg = (v) => {
+  const tab = `public.${id2(name)}`, A = [], arg = (v) => {
     A.push(String(v));
     return `$${A.length}::text`;
   }, sel = q.get("select") || "*", cols = sel === "*" ? "*" : sel.split(",").map((c2) => col(name, c2.trim())).join(", ");
   const back = /return=representation/.test(req.headers.get("prefer") || "");
   const out = async (text3, st) => {
     const r = await as(w, (t2) => t2.unsafe(text3, A));
-    return back || m === "GET" ? one2(req, r[0].r, st) : new Response(null, { status: st === 200 ? 204 : st, headers: CORS });
+    return back || m === "GET" ? one3(req, r[0].r, st) : new Response(null, { status: st === 200 ? 204 : st, headers: CORS });
   };
   const wrap2 = (s) => back ? `with x as (${s} returning ${cols}) select coalesce(json_agg(x), '[]')::text r from x` : s;
   if (m === "GET" || m === "HEAD") {
@@ -6501,10 +6609,10 @@ async function clock2() {
           await sql`select wlc.reminders()`;
           await post("wlc", { action: "flush" });
         });
-        const day = d2.toISOString().slice(0, 10);
+        const day2 = d2.toISOString().slice(0, 10);
         if (IS.jasmin && d2.getUTCHours() >= 4) await job("долги", async () => {
-          if (await kv("debts") !== day) {
-            await kv("debts", day);
+          if (await kv("debts") !== day2) {
+            await kv("debts", day2);
             await sql`select public.debt_reminders()`;
           }
         });

@@ -3,7 +3,7 @@
 // Разработчик: только разрешает или запрещает вход админа. Записей, клиентов, писем и заказов он не видит.
 // Клиент: видит только свои записи, заказы, чат и отзывы. Вход: номер и код от мастера, код проверяет сервер.
 // Гость: видит услуги, товары, фото, опубликованные отзывы и занятое время без имён и номеров.
-import crypto from 'node:crypto'; import { promisify } from 'node:util';
+import crypto from 'node:crypto'; import { promisify } from 'node:util'; import { cleanSite, promoPct } from './site.mjs';
 const OPEN = ['C', 'S', 'V', 'P', 'MP', 'GL', 'GH'], ID = /^[A-Za-z0-9_.-]{1,64}$/, DAY = 864e5, STEP = 180, STAFF = 30 * DAY;
 export function dia({ sql, key, www, Bad, reply, busy, peek, clear }) {
   const mac = x => crypto.createHmac('sha256', key).update('dia|' + x).digest('base64url'), same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
@@ -46,15 +46,24 @@ export function dia({ sql, key, www, Bad, reply, busy, peek, clear }) {
     for (let i = 0; i < need.length; i += 500) for (const r of await sql`select id, coll, u, jsonb_build_object('id', data->'id', 'uid', data->'uid', 'del', data->'del', 'st', data->'st', 'date', data->'date', 'pub', data->'pub') d from public.dia where id in ${sql(need.slice(i, i + 500))}`) IDX.set(r.id, { id: r.id, coll: r.coll, u: +r.u, d: r.d });
     if (IDX.size > l.length) { const has = new Set(l.map(r => r.id)); for (const k of IDX.keys()) if (!has.has(k)) IDX.delete(k); }
   })().finally(() => { run = null; });
+  // Оформление лежит в своей таблице, чтобы перенос записей из Supabase его не менял.
+  const siteU = async () => +(await sql`select u from home.dia_site where id = 'main'`)[0]?.u || 0;
+  async function saveSite(t, x) {
+    const d = cleanSite(x); if (Buffer.byteLength(JSON.stringify(d)) > 4 << 20) throw new Bad(413, 'Too many pictures', 'big');
+    await t`select pg_advisory_xact_lock(hashtext('dia-s'))`; const [c] = await t`select u from home.dia_site where id = 'main'`; d.u = Math.max(Date.now(), +(c?.u || 0) + 1);
+    await t`insert into home.dia_site(id, data, u) values ('main', ${t.json(d)}, ${d.u}) on conflict (id) do update set data = excluded.data, u = excluded.u`;
+    await t`insert into home.dia_site_log(u, data) values (${d.u}, ${t.json(d)})`; await t`delete from home.dia_site_log where u not in (select u from home.dia_site_log order by u desc limit 20)`; return d;
+  }
   async function read(req, q, w) {
     const sel = q.get('select') || '', f = q.get('id');
     if (sel === 'id' || sel === 'id,u') {
       if (run) await run; await fresh(); const l = [...IDX.values()];
-      const o = l.filter(r => view(w, r.coll, r.d)).map(r => ({ id: r.id, u: r.u })); return reply(q.get('limit') === '1' ? o.slice(0, 1) : o);
+      const o = l.filter(r => view(w, r.coll, r.d))  .map(r => ({ id: r.id, u: r.u })), su = await siteU(); if (su) o.push({ id: 'D/main', u: su }); return reply(q.get('limit') === '1' ? o.slice(0, 1) : o);
     }
     if (sel !== '*' || !f || !/^in\.\(/.test(f)) throw new Bad(400, 'Unknown request');
     const ids = f.slice(4, -1).split(',').map(x => x.replace(/^"|"$/g, '')).slice(0, 60), o = [];
     for (const r of await sql`select id, coll, data, u from public.dia where id in ${sql(ids.length ? ids : [''])}`) { const d = view(w, r.coll, r.data); if (d) o.push({ id: r.id, coll: r.coll, data: d, u: +r.u }); }
+    if (ids.includes('D/main')) for (const r of await sql`select data, u from home.dia_site where id = 'main'`) o.push({ id: 'D/main', coll: 'D', data: r.data, u: +r.u });
     return reply(o);
   }
   const text = (x, n) => typeof x === 'string' ? x.slice(0, n) : '', pic = x => typeof x === 'string' && x.length < 1500000 && /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]{20,}$/.test(x) ? x : '', num = x => typeof x === 'number' && isFinite(x) ? x : 0;
@@ -67,7 +76,13 @@ export function dia({ sql, key, www, Bad, reply, busy, peek, clear }) {
     const me = { ...at, uid: u.id, name: u.name, ph: u.phone };
     if (n === 'M') return old ? null : { ...me, text: text(d.text, 4000), img: pic(d.img), from: 'c', nw: 1 };
     if (n === 'O') { if (old) return d.st === 'x' && (old.st || 'new') === 'new' ? { ...old, st: 'x', nw: 0, ad: at.u, u: at.u } : null;
-      const it = (Array.isArray(d.it) ? d.it : []).slice(0, 50).map(i => ({ n: text(i?.n, 200), q: num(i?.q), p: num(i?.p) })); return it.length ? { ...me, it, tot: it.reduce((a, x) => a + x.q * x.p, 0), st: 'new', nw: 1 } : null; }
+      // Цену товара считает сервер: цена, скидка товара, акция и бонусная скидка клиента.
+      const [site] = await t`select data from home.dia_site where id = 'main'`, cf = (await row('C/main', t)) || {}, vis = +(await t`select count(*) n from public.dia where coll = 'B' and data->>'uid' = ${u.id} and data->>'st' = 'done' and data->'del' is null`)[0].n;
+      const extra = promoPct(site?.data, 'shop', now()), loy = vis >= (cf.after ?? 5) ? num(cf.pct ?? 10) : 0, it = [];
+      for (const i of (Array.isArray(d.it) ? d.it : []).slice(0, 50)) {
+        const q = Math.min(99, Math.max(1, Math.round(num(i?.q)) || 1)), P = typeof i?.id === 'string' ? await row('P/' + i.id, t) : null; if (P?.del) continue;
+        it.push(P ? { n: text(P.n, 200), q, p: Math.round(num(P.p) * (1 - Math.min(60, Math.max(num(P.d), extra) + loy) / 100)) } : { n: text(i?.n, 200), q, p: Math.max(0, num(i?.p)) });
+      } return it.length ? { ...me, it, tot: it.reduce((a, x) => a + x.q * x.p, 0), st: 'new', nw: 1 } : null; }
     if (n === 'R') { if (old) return d.del ? { ...old, del: 1, u: at.u } : old.img && !d.img ? { ...old, img: '', u: at.u } : null;
       return { ...at, uid: u.id, name: u.name, stars: Math.min(5, Math.max(1, Math.round(num(d.stars)) || 5)), text: text(d.text, 4000), img: pic(d.img), ok: d.ok ? 1 : 0, pub: 0, nw: 1 }; }
     return null;                                       // записи: только через book, остальное меняет мастер
@@ -78,6 +93,7 @@ export function dia({ sql, key, www, Bad, reply, busy, peek, clear }) {
       for (const r of rows) {
         const d = r?.data, n = r?.coll; if (!d || typeof d !== 'object' || Array.isArray(d) || !ID.test(String(d.id)) || r.id !== n + '/' + d.id || n === 'ping') continue;
         if (w.role !== 'm') { const x = await mine(t, w, n, d, ip); if (x) await save(t, n, x); continue; }
+        if (r.id === 'D/main') { await saveSite(t, d); continue; }
         if (!Number.isSafeInteger(d.u) || !(await t`select public.dia_ok(${r.id}, ${n}, ${t.json(d)}, ${d.u}) ok`)[0].ok) throw new Bad(400, 'Bad row');
         if (r.id === 'C/mkey') continue; if (n === 'U') delete d.sec; delete d.sig; await save(t, n, d);
       }
@@ -127,6 +143,12 @@ export function dia({ sql, key, www, Bad, reply, busy, peek, clear }) {
       });
       if (r !== 'yes') throw new Bad(403, 'Code is not accepted', r); const [s] = await sql`select ver from home.dia_staff where role = 'admin'`; return { token: give('m', s.ver, STAFF) };
     },
+    // Редактор: публикация, прежние версии и возврат. Только админ.
+    async dia_site(p, w) {
+      if (w.role !== 'm') throw new Bad(401, 'Sign in again', 'signin'); const u = await siteU(); if (!p.force && u !== (+p.base || 0)) throw new Bad(409, 'Another version is published', 'other');
+      const d = await sql.begin(t => saveSite(t, p.data)); return { data: d };
+    },
+    async dia_sites(p, w) { if (w.role !== 'm') throw new Bad(401, 'Sign in again', 'signin'); return p.u ? (await sql`select data from home.dia_site_log where u = ${+p.u || 0}`)[0]?.data || null : (await sql`select u from home.dia_site_log order by u desc`).map(r => +r.u); },
     // Кабинет разработчика: только разрешение входа админа. Данных клиентов здесь нет.
     async dia_asks(p, w) { dev(w); const [s] = await sql`select phone from home.dia_staff where role = 'admin'`; return { wa: s?.phone || '', list: await sql`select id, device, extract(epoch from at)::bigint::int at, ${ASK(sql)} from home.dia_ask where at > now() - interval '30 days' order by dia_ask.at desc limit 12` }; },
     async dia_allow(p, w) {

@@ -31,3 +31,9 @@ create table if not exists home.dia_ask (id text primary key, key text not null,
   st text not null default 'new' check (st in ('new', 'ok', 'no', 'used', 'old')), code text, until timestamptz, tries int not null default 0, used timestamptz);
 drop trigger if exists dia_ask_t on home.dia_ask;
 create trigger dia_ask_t after insert or update on home.dia_ask for each statement execute function public.dia_tell();
+
+-- Оформление приложения из редактора и последние 20 версий.
+create table if not exists home.dia_site (id text primary key, data jsonb not null, u bigint not null);
+create table if not exists home.dia_site_log (u bigint primary key, data jsonb not null);
+drop trigger if exists dia_site_t on home.dia_site;
+create trigger dia_site_t after insert or update on home.dia_site for each statement execute function public.dia_tell();
