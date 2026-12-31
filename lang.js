@@ -208,6 +208,20 @@ window.EX2 = Object.fromEntries(`
 Нажмите «В редактор».|«Редакторға» түймесін басыңыз.|Tap “To the editor”.
 Нажмите «Опубликовать».|«Жариялау» түймесін басыңыз.|Tap “Publish”.
 Клиенты видят изменения только после публикации. Прежний вид можно вернуть.|Клиенттер өзгерістерді жарияланғаннан кейін ғана көреді. Бұрынғы көріністі қайтаруға болады.|Clients see changes only after you publish. You can bring back an earlier look.
+Кабинет разработчика|Әзірлеуші кабинеті|Developer cabinet
+Здесь вы разрешаете вход админу и меняете вид приложения.|Мұнда сіз әкімшіге кіруге рұқсат бересіз және қосымшаның көрінісін өзгертесіз.|Here you allow the admin to sign in and change the look of the app.
+👁 Посмотреть приложение|👁 Қосымшаны қарау|👁 View the app
+Админ ждёт разрешения|Әкімші рұқсат күтуде|The admin is waiting for permission
+Новых запросов нет|Жаңа сұраныс жоқ|No new requests
+Как разрешить вход и изменить вид|Кіруге рұқсат беру және көріністі өзгерту|How to allow a sign-in and change the look
+Редактор|Редактор|Editor
+Вход для сотрудников|Қызметкерлер кіруі|Staff sign-in
+Для админа и разработчика. Клиенту пароль не нужен.|Әкімші мен әзірлеушіге арналған. Клиентке құпиясөз керек емес.|For the admin and the developer. A client needs no password.
+Выйти из кабинета админа?|Әкімші кабинетінен шығу керек пе?|Sign out of the admin cabinet?
+Укажите 10 цифр номера после +7|+7-ден кейін 10 санды енгізіңіз|Enter 10 digits after +7
+Этот номер не задан для админа или разработчика. Введите на ноутбуке: sudo diamond parol|Бұл нөмір әкімшіге немесе әзірлеушіге берілмеген. Ноутбукта енгізіңіз: sudo diamond parol|This number is not set for the admin or the developer. Enter on the laptop: sudo diamond parol
+Разработчик: как изменить приложение|Әзірлеуші: қосымшаны қалай өзгерту керек|Developer: how to change the app
+Откройте «Редактор».|«Редактор» бөлімін ашыңыз.|Open “Editor”.
 Вход админа|Әкімші кіруі|Admin sign-in
 Здесь разработчик разрешает админу вход. Код действует 5 минут и один раз.|Мұнда әзірлеуші әкімшіге кіруге рұқсат береді. Код 5 минут және бір рет жарамды.|Here the developer allows the admin to sign in. The code works once within 5 minutes.
 Устройство|Құрылғы|Device
