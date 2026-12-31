@@ -1,4 +1,4 @@
-const C='diamond-v19',A=['./','index.html','config.js','protect.js','lang.js','design.js','editor.js','manifest.webmanifest','icon-192.png','icon-512.png','icon-maskable-192.png','icon-maskable-512.png'];
+const C='diamond-v20',A=['./','index.html','config.js','protect.js','lang.js','design.js','editor.js','manifest.webmanifest','icon-192.png','icon-512.png','icon-maskable-192.png','icon-maskable-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(A)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('diamond-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 // Страница и config.js: сначала сеть, чтобы обновления и ключ защиты не застревали в кэше.

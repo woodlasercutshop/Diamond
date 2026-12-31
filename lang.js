@@ -268,6 +268,7 @@ window.EX2 = Object.fromEntries(`
 Проверьте ссылку: она начинается с https://|Сілтемені тексеріңіз: ол https:// деп басталады|Check the link: it starts with https://
 Слишком много картинок. Уберите одну.|Суреттер тым көп. Біреуін алып тастаңыз.|Too many pictures. Remove one.
 Видео на русском языке, со звуком.|Бейне орыс тілінде, дыбысы бар.|The video is in Russian, with sound.
+Видео не открылось. Проверьте интернет.|Бейне ашылмады. Интернетті тексеріңіз.|The video did not open. Check the internet.
 Видеоруководства|Бейне нұсқаулықтар|Video guides
 Как войти и записаться|Қалай кіру және жазылу керек|How to sign in and book
 Вход и работа админа|Әкімшінің кіруі және жұмысы|Admin: sign-in and daily work
